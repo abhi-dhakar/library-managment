@@ -1,30 +1,40 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:my_library/main.dart';
+import 'package:my_library/core/utils/validators.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('Validators', () {
+    test('required rejects empty or whitespace', () {
+      expect(Validators.required(null), isNotNull);
+      expect(Validators.required(''), isNotNull);
+      expect(Validators.required('   '), isNotNull);
+      expect(Validators.required('abc'), isNull);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('required accepts custom field name', () {
+      expect(
+        Validators.required('', field: 'Library name'),
+        equals('Library name is required'),
+      );
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('minLength enforces minimum length', () {
+      expect(Validators.minLength('ab', 5), isNotNull);
+      expect(Validators.minLength('abcde', 5), isNull);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('mobile rejects invalid values', () {
+      expect(Validators.mobile(null), isNotNull);
+      expect(Validators.mobile(''), isNotNull);
+      expect(Validators.mobile('123'), equals('Please enter a valid mobile number'));
+      expect(Validators.mobile('+91 98765 43210'), isNull);
+    });
+
+    test('otp enforces 6 digits', () {
+      expect(Validators.otp(null), isNotNull);
+      expect(Validators.otp('123'), equals('Please enter a 6-digit OTP'));
+      expect(Validators.otp('123456'), isNull);
+      expect(Validators.otp(' 123456 '), isNull);
+    });
   });
 }
