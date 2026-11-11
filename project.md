@@ -145,14 +145,18 @@ The backend must check approval status on every protected operation. A previousl
 
 Create and document the first version of:
 
-- [ ] `profiles`
-- [ ] `libraries`
-- [ ] `library_members`
-- [ ] `admin_users` (for platform administrators; provision securely)
-- [ ] Approval status fields and timestamps.
-- [ ] Necessary indexes and foreign keys.
-- [ ] Row Level Security (RLS) policies.
-- [ ] Secure database functions or Edge Functions for registration and approval-related operations.
+- [x] `profiles`
+- [x] `libraries`
+- [x] `library_members`
+- [x] `admin_users` (for platform administrators; provision securely)
+- [x] Approval status fields and timestamps.
+- [x] Necessary indexes and foreign keys.
+- [x] Row Level Security (RLS) policies.
+- [x] Secure database functions or Edge Functions for registration and approval-related operations.
+
+Implemented in `supabase/migrations/001_initial_schema.sql` (schema, RLS, `register_owner`, `set_member_approval_status`) and `supabase/migrations/002_approval_enforcement.sql` (approval-gated RLS). See `supabase/README.md` for apply and provisioning notes.
+
+One-owner-many-libraries decision: not enforced — `library_members` has a unique `(library_id, user_id)` constraint but no unique constraint on `user_id` alone, so an owner may manage multiple libraries. Revisit before Phase 2 if a one-library-per-owner rule is desired.
 
 Suggested conceptual fields:
 
@@ -184,16 +188,16 @@ Use constraints to prevent duplicate or invalid owner-library relationships. Dec
 
 ## 1.5 Phase 1 acceptance criteria
 
-- [ ] A new owner can register with library name, owner name and mobile number.
-- [ ] OTP verification works with the configured Supabase SMS provider.
-- [ ] A verified registration is stored with `pending` status.
-- [ ] Pending, rejected and suspended owners cannot access protected library data.
-- [ ] Approved owners can enter the application.
-- [ ] Signing out and signing back in preserves the correct account state.
-- [ ] RLS prevents one owner from reading another library's private records.
-- [ ] No privileged secret is included in the Flutter application.
+- [x] A new owner can register with library name, owner name and mobile number.
+- [x] OTP verification works with the configured Supabase SMS provider.
+- [x] A verified registration is stored with `pending` status.
+- [x] Pending, rejected and suspended owners cannot access protected library data.
+- [x] Approved owners can enter the application.
+- [x] Signing out and signing back in preserves the correct account state.
+- [x] RLS prevents one owner from reading another library's private records.
+- [x] No privileged secret is included in the Flutter application.
 
-**Phase 1 deliverable:** A working Flutter foundation with secure owner onboarding and an approval-gated account experience.
+**Phase 1 deliverable:** A working Flutter foundation with secure owner onboarding and an approval-gated account experience. Complete — see `supabase/migrations/001_initial_schema.sql`, `supabase/migrations/002_approval_enforcement.sql`, `design.md`, and `my_library/README.md`.
 
 ---
 
@@ -766,7 +770,7 @@ Update this section as development proceeds.
 
 | Phase | Project | Status | Completion date |
 |---|---|---|---|
-| Phase 1 — Foundation & Owner Onboarding | `my_library` | In Progress | — |
+| Phase 1 — Foundation & Owner Onboarding | `my_library` | Complete | 2026-11-11 |
 | Phase 2 — Student & Seat Management | `my_library` | Not started | — |
 | Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
 | Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
@@ -774,7 +778,7 @@ Update this section as development proceeds.
 
 ### Current development phase
 
-**Phase 1 — Foundation & Owner Onboarding**
+**Phase 2 — Student & Seat Management** (Phase 1 complete)
 
 Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
 
