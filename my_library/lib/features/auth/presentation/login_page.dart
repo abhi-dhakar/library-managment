@@ -1,125 +1,148 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import 'package:my_library/core/errors/failure.dart';
-import 'package:my_library/core/utils/validators.dart';
-import 'package:my_library/core/widgets/app_button.dart';
-import 'package:my_library/core/widgets/app_text_field.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 
-/// Sign-in screen for existing owners.
+/// Sign-in screen for library owners.
 ///
-/// Phase 1 sign-in reuses the same OTP flow: the owner enters their mobile
-/// number, receives an OTP, and is verified. On success the router redirects
-/// based on their stored approval status.
-class LoginPage extends ConsumerStatefulWidget {
+/// Phase 1 sign-in is **Google OAuth** only (via Supabase Auth). Tapping the
+/// button opens the system browser at Google's consent screen; on return the
+/// app completes the session and the router sends the owner onward — to
+/// registration if they have no library yet, otherwise to the screen that
+/// matches their approval status.
+///
+/// There is no phone OTP or password login.
+class LoginPage extends ConsumerWidget {
   const LoginPage({super.key});
 
   @override
-  ConsumerState<LoginPage> createState() => _LoginPageState();
-}
-
-class _LoginPageState extends ConsumerState<LoginPage> {
-  final _phoneController = TextEditingController();
-
-  @override
-  void dispose() {
-    _phoneController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
+    final busy = authState.isSigningIn || authState.isLoading;
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Welcome back',
-                style: Theme.of(context).textTheme.headlineSmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Enter your mobile number to sign in.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(
+                  Icons.menu_book_rounded,
+                  size: 64,
+                  color: theme.colorScheme.primary,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 32),
-              AppTextField(
-                label: 'Mobile number',
-                hint: 'e.g. +91 98765 43210',
-                keyboardType: TextInputType.phone,
-                controller: _phoneController,
-                validator: (v) => Validators.mobile(v),
-                prefixIcon: Icons.phone,
-              ),
-              const SizedBox(height: 24),
-              AppButton(
-                isLoading: authState.isLoading,
-                onPressed: authState.isLoading ? null : () => _sendOtp(context),
-                child: const Text('Send OTP'),
-              ),
-              const SizedBox(height: 16),
-              if (authState.error != null) ...[
+                const SizedBox(height: 24),
                 Text(
-                  authState.error!.userMessage,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  'Library Manager',
+                  style: theme.textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  'Sign in with your Google account to manage your study '
+                  'library.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 40),
+                _GoogleSignInButton(
+                  isLoading: busy,
+                  onPressed: busy
+                      ? null
+                      : () =>
+                            ref.read(authProvider.notifier).signInWithGoogle(),
+                ),
                 const SizedBox(height: 16),
+                if (authState.isSigningIn) ...[
+                  Text(
+                    'Complete sign-in in your browser, then return to the app.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (authState.error != null) ...[
+                  Text(
+                    authState.error!.userMessage,
+                    style: TextStyle(color: theme.colorScheme.error),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                Text(
+                  'New here? Sign in with Google and you will be asked to '
+                  'register your library. Registrations are reviewed by the '
+                  'platform administrator before access is granted.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ],
-              TextButton(
-                onPressed: authState.isLoading
-                    ? null
-                    : () => _register(context),
-                child: const Text("Don't have an account? Register"),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Future<void> _sendOtp(BuildContext context) async {
-    final phone = _phoneController.text.trim();
-    final error = Validators.mobile(phone);
-    if (error != null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error)));
-      return;
-    }
-    try {
-      await ref.read(authRepositoryProvider).sendOtp(phone);
-    } on Failure catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.userMessage)));
-      return;
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.toString())));
-      return;
-    }
+/// "Continue with Google" button with a loading state.
+class _GoogleSignInButton extends StatelessWidget {
+  const _GoogleSignInButton({required this.onPressed, required this.isLoading});
 
-    if (!context.mounted) return;
-    final uri = Uri(path: '/verify-otp', queryParameters: {'phone': phone});
-    GoRouter.of(context).go(uri.toString(), extra: {'isRegistration': false});
-  }
+  final VoidCallback? onPressed;
+  final bool isLoading;
 
-  void _register(BuildContext context) {
-    GoRouter.of(context).go('/register');
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+        ),
+        child: isLoading
+            ? const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Google "G" mark drawn with text so no image asset or extra
+                  // package (google_fonts / flutter_svg) is required.
+                  Text(
+                    'G',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF4285F4),
+                    ),
+                  ),
+                  SizedBox(width: 12),
+                  Text(
+                    'Continue with Google',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+      ),
+    );
   }
 }

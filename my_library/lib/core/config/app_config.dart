@@ -19,6 +19,29 @@ class AppConfig {
   /// Supabase public anon key (client-safe, never a service-role key).
   static String get supabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY'] ?? '';
 
+  /// Deep link Supabase redirects to after the Google consent screen.
+  ///
+  /// Must be registered twice:
+  /// 1. as an allowed redirect URL in Supabase (Authentication → URL
+  ///    Configuration → Redirect URLs), and
+  /// 2. as an intent filter / URL scheme in the platform projects
+  ///    (`AndroidManifest.xml` and `Info.plist`).
+  static String get authRedirectUrl =>
+      dotenv.env['AUTH_REDIRECT_URL'] ?? 'mylibrary://login-callback';
+
+  /// Host part of [authRedirectUrl] (`login-callback`).
+  ///
+  /// Passed to `Supabase.initialize` so `supabase_flutter` recognises the
+  /// incoming deep link as the OAuth callback and completes the session.
+  static String get authRedirectHost {
+    try {
+      final host = Uri.parse(authRedirectUrl).host;
+      return host.isEmpty ? 'login-callback' : host;
+    } on FormatException {
+      return 'login-callback';
+    }
+  }
+
   /// Validate that required configuration is present.
   ///
   /// Call this early in `main` and show a clear error if any required value

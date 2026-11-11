@@ -38,15 +38,10 @@ class Validators {
     return null;
   }
 
-  /// Validates an OTP: exactly [length] digits.
-  static String? otp(String? value, {int length = 6}) {
-    if (value == null || value.trim().isEmpty) {
-      return 'OTP is required';
-    }
-    final digits = value.replaceAll(RegExp(r'\D'), '');
-    if (digits.length != length) {
-      return 'Please enter a $length-digit OTP';
-    }
-    return null;
+  /// Validates an optional mobile number: empty is accepted, otherwise the
+  /// value must pass [mobile].
+  static String? optionalMobile(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return mobile(value);
   }
 }

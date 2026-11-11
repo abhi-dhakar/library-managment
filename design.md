@@ -12,7 +12,7 @@
 
 `my_library` is a Flutter mobile application for **owners of physical study libraries / reading rooms**. It is **not** a book inventory or book-lending system.
 
-A single Flutter app serves multiple independent library owners. Each owner registers, verifies their mobile number via OTP, and awaits Super Admin approval. Once approved, the owner can manage their library's students, seats, batches, fees and payments.
+A single Flutter app serves multiple independent library owners. Each owner signs in with **Google (OAuth via Supabase)**, registers their library, and awaits Super Admin approval. Once approved, the owner can manage their library's students, seats, batches, fees and payments.
 
 The platform owner controls which library owners may use the app through approval/suspension in the Super Admin website (Phase 5).
 
@@ -22,7 +22,7 @@ The platform owner controls which library owners may use the app through approva
 |---|-----------|
 | 1 | One shared backend serves all registered libraries. |
 | 2 | Each library's business data is isolated by `library_id`. |
-| 3 | OTP-verified phone ≠ platform access. Approval is required. |
+| 3 | A verified Google account ≠ platform access. Approval is required. |
 | 4 | Newly registered owners wait for Super Admin approval (`pending`). |
 | 5 | Approval and suspension enforced by the **backend** (RLS + trusted functions), not by UI hiding alone. |
 | 6 | Flutter app never contains a Supabase service-role/secret key. Only the public anon key. |
@@ -33,7 +33,7 @@ The platform owner controls which library owners may use the app through approva
 
 | Actor | How they join | Access |
 |-------|---------------|--------|
-| **Library Owner** | Registers in Flutter app → OTP verify → `pending` → Super Admin approves | Own libraries they are an approved, non-suspended member of |
+| **Library Owner** | Signs in with Google in the Flutter app → registers library → `pending` → Super Admin approves | Own libraries they are an approved, non-suspended member of |
 | **Super Admin** | Provisioned securely by platform team (Phase 5) | All libraries, owner approvals, platform settings (website, not this app) |
 
 ## 4. Architecture
@@ -81,9 +81,9 @@ my_library/
           user_model.dart          # Profile + library membership domain model
           auth_provider.dart       # Riverpod notifier for auth state
         presentation/
-          login_page.dart
-          registration_page.dart   # Library name / owner name / mobile
-          otp_verification_page.dart
+          login_page.dart          # "Continue with Google"
+          auth_callback_page.dart  # OAuth hand-off / membership loading
+          registration_page.dart   # Library name + optional contact mobile
           approval_pending_page.dart
       onboarding/
       dashboard/
@@ -110,10 +110,12 @@ my_library/
 ### 4.3 Routing
 
 **GoRouter** with redirect guards:
-- Unauthenticated → `registration` / `login`
-- Authenticated but `pending`/`rejected`/`suspended` → `approval_pending` (blocked from dashboard)
-- Authenticated + `approved` → `dashboard`
-- Sign out clears session and routes back to registration/login.
+- Signed out → `login` (Google sign-in only)
+- Signed in but membership not loaded yet → `auth-callback` (spinner)
+- Signed in, no library membership → `registration` (onboarding)
+- Registered but `pending`/`rejected`/`suspended` → the matching status screen (blocked from dashboard)
+- `approved` → `dashboard`
+- Sign out clears the Supabase session and routes back to `login`.
 
 Auth guard reads the Riverpod `authProvider` and Supabase auth state stream.
 
@@ -121,24 +123,31 @@ Auth guard reads the Riverpod `authProvider` and Supabase auth state stream.
 
 - Client initialized once in `main.dart` before `runApp`, using URL + anon key from env.
 - Only the **public anon key** ships in the Flutter app. No service-role key.
-- Auth: `signInWithOTP(phone:)` → SMS OTP → `verifyOTP(phone:, token:, type: 'sms')`.
-- After OTP verification, a **trusted backend RPC** (`register_owner`) creates `profiles`, `libraries`, `library_members` (status `pending`) using `auth.uid()` — never client-supplied `user_id`/`role`/`library_id`.
+- Auth: **Google OAuth only** — `signInWithOAuth(OAuthProvider.google, redirectTo: 'mylibrary://login-callback')`. No phone OTP, no passwords.
+- `supabase_flutter` intercepts the `mylibrary://login-callback` deep link, exchanges the PKCE code, and emits the session on `onAuthStateChange`; `AuthNotifier` listens to that stream.
+- After sign-in, a **trusted backend RPC** (`register_owner`) creates `profiles`, `libraries`, `library_members` (status `pending`) using `auth.uid()` — never client-supplied `user_id`/`role`/`library_id`. Owner name, email and avatar are read from `auth.users` (Google identity).
 - Every protected DB read goes through RLS policies scoped to the user's `library_id`.
 
 ## 5. Registration & Approval Flow (Phase 1.2)
 
 ```
-Registration Form
-  (library name, owner name, mobile)
-        ↓  [validate]
-Supabase Auth signInWithOTP(phone)
-        ↓  [SMS delivered]
-OTP Verification screen
-  (enter 6-digit code, resend support)
-        ↓  [verifyOTP succeeds]
-Trusted RPC: register_owner(library_name, owner_name)
-  → derives user_id from auth.uid() (verified session)
-  → creates profile + library + library_members(pending)
+Login screen
+  ("Continue with Google")
+        ↓
+Supabase Auth signInWithOAuth(OAuthProvider.google)
+  → system browser opens Google consent screen
+        ↓  [redirect to mylibrary://login-callback]
+supabase_flutter exchanges the code → onAuthStateChange(signedIn)
+        ↓
+App loads membership for auth.uid()
+  ├─ no membership → Registration (onboarding) screen
+  │     (library name + optional contact mobile)
+  │           ↓
+  │     Trusted RPC: register_owner(library_name)
+  │       → derives user_id, owner name, email, avatar from the verified
+  │         session (auth.users) — never from the client
+  │       → creates profile + library + library_members(pending)
+  └─ membership exists → route by approval status
         ↓
 Approval-Pending screen
   (status: pending; explanation; sign out option)
@@ -162,7 +171,7 @@ See `supabase/migrations/001_initial_schema.sql` for the full DDL.
 
 | Table | Purpose |
 |-------|---------|
-| `profiles` | Auth-linked user profile (`id` = auth user id, `full_name`, `mobile`) |
+| `profiles` | Auth-linked user profile (`id` = auth user id, `full_name`, `email`, `avatar_url`, optional `mobile`) |
 | `libraries` | Library records (`id`, `name`, timestamps) |
 | `library_members` | Membership linking user ↔ library with `role` and `approval_status` |
 | `admin_users` | Platform administrators (provisioned securely) |
@@ -179,12 +188,12 @@ See `supabase/migrations/001_initial_schema.sql` for the full DDL.
 
 | Screen | Route | Purpose |
 |--------|-------|---------|
-| Registration | `/register` | Enter library name, owner name, mobile |
-| OTP Verification | `/verify-otp` | Enter SMS OTP, resend |
+| Login | `/login` | Sign in with Google |
+| Auth Callback | `/auth-callback` | Transient: completes Google sign-in, loads membership |
+| Registration | `/register` | Signed in: enter library name + optional contact mobile |
 | Approval Pending | `/approval-pending` | Show pending status; block app |
 | Rejected | `/rejected` | Show rejection reason + guidance |
 | Suspended / Access Disabled | `/suspended` | Show access-disabled message |
-| Login | `/login` | Sign in existing owner |
 | Dashboard | `/dashboard` | Owner home (Phase 2+) — gated behind approval |
 
 ## 8. Design System
@@ -214,7 +223,7 @@ Every list/screen handles: **loading**, **empty**, **error**, **offline**, **con
 ## 10. Environment Configuration
 
 - `flutter_dotenv` loads `.env` (dev) / environment variables (prod).
-- `AppConfig` exposes: Supabase URL, Supabase anon key, environment flavor.
+- `AppConfig` exposes: Supabase URL, Supabase anon key, environment flavor, OAuth redirect URL (`AUTH_REDIRECT_URL`, default `mylibrary://login-callback`).
 - `.env.example` committed (empty values); `.env` gitignored.
 - No secrets in source code.
 
@@ -229,7 +238,7 @@ Every list/screen handles: **loading**, **empty**, **error**, **offline**, **con
 | Rule | Implementation |
 |------|----------------|
 | No service-role key in Flutter | Only anon key shipped; `.env` gitignored |
-| OTP ≠ access | Approval status checked in backend on every protected op |
+| Verified Google email ≠ access | Approval status checked in backend on every protected op |
 | No client-trusted IDs | RPC derives `user_id` from `auth.uid()` |
 | Multi-tenant isolation | RLS on all private tables, keyed by `library_id` + user membership |
 | Approval enforced server-side | RLS + RPCs check `approval_status`; Flutter cannot bypass by changing UI |

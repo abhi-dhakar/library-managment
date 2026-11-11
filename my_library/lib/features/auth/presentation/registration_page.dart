@@ -2,15 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:my_library/core/errors/failure.dart';
+import 'package:my_library/app/router/app_router.dart';
 import 'package:my_library/core/utils/validators.dart';
 import 'package:my_library/core/widgets/app_button.dart';
 import 'package:my_library/core/widgets/app_text_field.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 
-/// Registration screen: owner enters library name, owner name, and mobile
-/// number, then taps "Send OTP". Supabase sends the OTP via SMS and the owner
-/// continues to the OTP verification screen.
+/// Registration (onboarding) screen for a signed-in Google account.
+///
+/// Google sign-in proves the owner's identity; registration captures what the
+/// platform needs to create the library. The owner enters the library name and
+/// (optional) contact mobile number, then submits. The trusted backend RPC
+/// `register_owner` derives the user, name, email and avatar from the verified
+/// Google session — none of those are trusted from this form.
+///
+/// The registration is stored with `pending` approval status.
 class RegistrationPage extends ConsumerStatefulWidget {
   const RegistrationPage({super.key});
 
@@ -21,138 +27,137 @@ class RegistrationPage extends ConsumerStatefulWidget {
 class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   final _formKey = GlobalKey<FormState>();
   final _libraryNameController = TextEditingController();
-  final _ownerNameController = TextEditingController();
   final _mobileController = TextEditingController();
 
   @override
   void dispose() {
     _libraryNameController.dispose();
-    _ownerNameController.dispose();
     _mobileController.dispose();
     super.dispose();
   }
 
-  Future<void> _sendOtp() async {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    try {
-      // Send the OTP via Supabase Auth SMS provider.
-      await ref
-          .read(authRepositoryProvider)
-          .sendOtp(_mobileController.text.trim());
-    } on Failure catch (error) {
-      if (!mounted) return;
+    await ref
+        .read(authProvider.notifier)
+        .registerOwner(
+          libraryName: _libraryNameController.text.trim(),
+          mobile: _mobileController.text.trim(),
+        );
+
+    if (!mounted) return;
+    final state = ref.read(authProvider);
+    if (state.error != null) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.userMessage)));
-      return;
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.toString())));
+          .showSnackBar(SnackBar(content: Text(state.error!.userMessage)));
       return;
     }
 
-    if (!mounted) return;
-
-    // Carry the registration details to the OTP screen so the trusted backend
-    // RPC can create the profile + library after verification. These are
-    // supplied by the owner in this form, not derived from the client.
-    final uri = Uri(
-      path: '/verify-otp',
-      queryParameters: {
-        'phone': _mobileController.text.trim(),
-        'library_name': _libraryNameController.text.trim(),
-        'owner_name': _ownerNameController.text.trim(),
-      },
-    );
-    if (!mounted) return;
-    GoRouter.of(context).go(uri.toString(), extra: {'isRegistration': true});
+    // Registration stored as pending; the router redirect guard takes over and
+    // lands the owner on the approval-pending screen.
+    context.go(AppRoutes.approvalPending);
   }
 
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
+    final email = authState.accountEmail.isNotEmpty
+        ? authState.accountEmail
+        : (authState.user?.email ?? '');
+    final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Register Library')),
+      appBar: AppBar(
+        title: const Text('Register Library'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: authState.isLoading
+                ? null
+                : () => ref.read(authProvider.notifier).signOut(),
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Register your library',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Enter your library and owner details to get started.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 32),
-                AppTextField(
-                  label: 'Library name',
-                  hint: 'e.g. City Study Library',
-                  controller: _libraryNameController,
-                  validator: (v) =>
-                      Validators.required(v, field: 'Library name'),
-                ),
-                const SizedBox(height: 16),
-                AppTextField(
-                  label: 'Owner name',
-                  hint: 'Your full name',
-                  controller: _ownerNameController,
-                  validator: (v) => Validators.required(v, field: 'Owner name'),
-                ),
-                const SizedBox(height: 16),
-                AppTextField(
-                  label: 'Mobile number',
-                  hint: 'e.g. +91 98765 43210',
-                  keyboardType: TextInputType.phone,
-                  controller: _mobileController,
-                  validator: Validators.mobile,
-                  prefixIcon: Icons.phone,
-                ),
-                const SizedBox(height: 24),
-                AppButton(
-                  isLoading: authState.isLoading,
-                  onPressed: authState.isLoading ? null : _sendOtp,
-                  child: const Text('Send OTP'),
-                ),
-                const SizedBox(height: 16),
-                if (authState.error != null) ...[
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    authState.error!.userMessage,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    'Register your library',
+                    style: theme.textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Signed in as ${email.isNotEmpty ? email : 'your Google account'}.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 32),
+                  AppTextField(
+                    label: 'Library name',
+                    hint: 'e.g. City Study Library',
+                    controller: _libraryNameController,
+                    validator: (v) =>
+                        Validators.required(v, field: 'Library name'),
+                  ),
                   const SizedBox(height: 16),
+                  AppTextField(
+                    label: 'Mobile number (optional)',
+                    hint: 'e.g. +91 98765 43210',
+                    keyboardType: TextInputType.phone,
+                    controller: _mobileController,
+                    validator: Validators.optionalMobile,
+                    prefixIcon: Icons.phone,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Used only for contact. You sign in with Google — no OTP '
+                    'is sent.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  AppButton(
+                    isLoading: authState.isLoading,
+                    onPressed: authState.isLoading ? null : _submit,
+                    child: const Text('Submit for approval'),
+                  ),
+                  const SizedBox(height: 16),
+                  if (authState.error != null) ...[
+                    Text(
+                      authState.error!.userMessage,
+                      style: TextStyle(color: theme.colorScheme.error),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    'Your registration will be reviewed by the platform '
+                    'administrator before you can use the app.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
                 ],
-                TextButton(
-                  onPressed: authState.isLoading
-                      ? null
-                      : () => _signIn(context),
-                  child: const Text('Already have an account? Sign in'),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
-  }
-
-  void _signIn(BuildContext context) {
-    GoRouter.of(context).go('/login');
   }
 }
