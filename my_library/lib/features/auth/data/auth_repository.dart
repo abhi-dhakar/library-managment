@@ -85,46 +85,46 @@ class AuthRepository {
       throw const ServerFailure('No authenticated user');
     }
 
-    // Query the membership joined with profile + library. RLS guarantees the
-    // caller only sees their own membership row.
-    final response = await _datasource.client
+    // Load the membership first. The membership and profile tables both
+    // reference auth.users, so PostgREST cannot embed profiles through an
+    // inferred foreign-key relationship.
+    final membership = await _datasource.client
         .from('library_members')
-        .select('''
-          user_id,
-          role,
-          approval_status,
-          profiles (
-            id,
-            full_name,
-            mobile,
-            email,
-            avatar_url
-          ),
-          libraries (
-            id,
-            name
-          )
-        ''')
+        .select('user_id, library_id, role, approval_status')
         .eq('user_id', authUser.id)
         .maybeSingle();
 
-    if (response == null) {
+    if (membership == null) {
       // Authenticated but no membership record yet — the owner still needs to
       // complete registration.
       return null;
     }
 
-    final profile = response['profiles'] as Map?;
+    final profile = await _datasource.client
+        .from('profiles')
+        .select('full_name, mobile, email, avatar_url')
+        .eq('id', authUser.id)
+        .maybeSingle();
+
+    // Library rows are approval-gated by RLS. Pending, rejected, and
+    // suspended users may still load their membership status, but protected
+    // library data remains unavailable.
+    final library = await _datasource.client
+        .from('libraries')
+        .select('id, name')
+        .eq('id', membership['library_id'])
+        .maybeSingle();
+
     return UserModel.fromMap({
       'id': authUser.id,
       'full_name': profile?['full_name'] ?? '',
       'email': profile?['email'] ?? authUser.email ?? '',
       'mobile': profile?['mobile'] ?? '',
       'avatar_url': profile?['avatar_url'] ?? '',
-      'library_id': (response['libraries'] as Map?)?['id'] ?? '',
-      'library_name': (response['libraries'] as Map?)?['name'] ?? '',
-      'role': response['role'] as String? ?? '',
-      'approval_status': response['approval_status'] as String? ?? 'pending',
+      'library_id': library?['id'] ?? membership['library_id'] ?? '',
+      'library_name': library?['name'] ?? '',
+      'role': membership['role'] as String? ?? '',
+      'approval_status': membership['approval_status'] as String? ?? 'pending',
     });
   }
 

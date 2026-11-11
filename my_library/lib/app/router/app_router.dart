@@ -46,8 +46,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final onRegister = location == AppRoutes.register;
 
       // Configuration must be present before any navigation.
-      if (AppConfig.supabaseUrl.isEmpty ||
-          AppConfig.supabaseAnonKey.isEmpty) {
+      if (AppConfig.supabaseUrl.isEmpty || AppConfig.supabaseAnonKey.isEmpty) {
         return onLogin ? null : AppRoutes.login;
       }
 
