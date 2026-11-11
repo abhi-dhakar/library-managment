@@ -1,0 +1,796 @@
+# Library Management SaaS — Project Roadmap
+
+> **Product type:** Multi-tenant library seat and student management platform  
+> **Core projects:** `my_library` (Flutter owner app) and `admin_library` (Next.js super-admin website)  
+> **Backend:** Supabase (Auth, PostgreSQL, Row Level Security, Storage, Edge Functions)
+
+---
+
+## 1. Product Overview
+
+This platform is designed for **physical study libraries / reading rooms** where students visit to study. It is **not a book inventory or book-lending management system**.
+
+The platform will allow multiple independent library owners to manage their libraries through one Flutter application. The platform owner (you) controls which library owners are allowed to use the application.
+
+### Main applications
+
+| Application | Technology | User | Responsibility |
+|---|---|---|---|
+| `my_library` | Flutter | Library owner | Manage one or more libraries, students, seats, batches, fees, receipts and reports |
+| `admin_library` | Next.js | Platform owner / Super Admin | Review owner registrations, approve or suspend access, manage libraries and platform-level settings |
+| Shared backend | Supabase | Both applications | Authentication, database, authorization, file storage and server-side business logic |
+
+### Product principles
+
+1. One shared backend serves all registered libraries.
+2. Each library's business data is isolated by `library_id`.
+3. A phone number being OTP-verified does **not** automatically grant access to the platform.
+4. A newly registered owner must wait for Super Admin approval.
+5. Approval and suspension must be enforced by the backend, not only by hiding or showing Flutter screens.
+6. The Flutter app must never contain a Supabase service-role key or other privileged server secret.
+7. Payment history must be append-only: never overwrite old payment transactions to correct a mistake.
+8. Build and test the owner application first. Build the actual Super Admin website in Phase 5.
+
+---
+
+## 2. Five-Phase Development Plan
+
+| Phase | Project | Main outcome |
+|---|---|---|
+| 1. Foundation & Owner Onboarding | `my_library` + shared Supabase foundation | Owner registration, OTP verification, pending approval and secure app foundation |
+| 2. Student & Seat Management | `my_library` | Library setup, batches, students, seat allocation and seat matrix |
+| 3. Fee & Payment Management | `my_library` | Fee ledger, cash/UPI payment records, receipts and dues |
+| 4. Communication, Reports & Release | `my_library` | WhatsApp handoff, reports, exports, testing and release-ready Flutter app |
+| 5. Super Admin Panel | `admin_library` | Private Next.js panel to approve owners and manage the SaaS platform |
+
+**Important:** Backend tables, policies and server-side functions needed by the Flutter app should be developed in the relevant earlier phases. Phase 5 builds the Super Admin web interface; it does not postpone essential backend security until the end.
+
+---
+
+# Phase 1 — Foundation & Owner Onboarding
+
+**Project:** `my_library`  
+**Backend:** Supabase  
+**Goal:** Establish the Flutter architecture and a secure owner registration and approval workflow.
+
+## 1.1 Flutter project foundation
+
+- [ ] Set up the Flutter project and environment configuration.
+- [ ] Establish a scalable feature-first folder structure.
+- [ ] Integrate Supabase Flutter SDK.
+- [ ] Configure app routing and authentication-aware navigation.
+- [ ] Select and configure state management (Riverpod recommended).
+- [ ] Create reusable theme, typography, spacing and UI components.
+- [ ] Add loading, empty, error and offline states.
+- [ ] Add form validation and consistent error handling.
+- [ ] Separate development and production configuration.
+- [ ] Document setup and run instructions.
+
+Suggested feature-first structure:
+
+```text
+my_library/
+  lib/
+    app/
+      app.dart
+      router/
+      theme/
+    core/
+      config/
+      errors/
+      utils/
+      widgets/
+    features/
+      auth/
+      onboarding/
+      dashboard/
+      library_profile/
+      students/
+      seats/
+      batches/
+      fees/
+      payments/
+      receipts/
+      messaging/
+      reports/
+    main.dart
+  test/
+```
+
+Keep the exact structure open to refinement, but preserve clear separation between features, shared UI and infrastructure.
+
+## 1.2 Owner registration
+
+Registration form:
+
+- [ ] Library name (required).
+- [ ] Owner name (required).
+- [ ] Mobile number (required).
+- [ ] OTP verification.
+- [ ] Clear validation and retry/resend states.
+
+Registration flow:
+
+1. Owner enters library name, owner name and mobile number.
+2. Supabase Auth sends an OTP to the mobile number using the configured SMS provider.
+3. Owner verifies the OTP.
+4. A trusted backend operation creates or completes the owner profile and library registration.
+5. The registration is assigned `pending` approval status.
+6. The owner is shown an approval-pending screen.
+7. The owner can sign out and sign back in to check the latest approval status.
+
+Do not trust client-supplied `user_id`, role, approval status or `library_id` when creating privileged records. Derive the authenticated user from the verified session inside a trusted backend operation.
+
+## 1.3 Account and approval states
+
+Use explicit states:
+
+- `pending`: registration is awaiting review.
+- `approved`: owner is allowed to use the application.
+- `rejected`: registration was rejected.
+- `suspended`: previously approved access has been disabled.
+
+Expected behavior:
+
+| Status | App behavior |
+|---|---|
+| Pending | Show approval-pending screen; block library operations |
+| Approved | Allow authorized library operations |
+| Rejected | Show rejection status and support/contact guidance |
+| Suspended | Block protected operations and show access-disabled message |
+
+The backend must check approval status on every protected operation. A previously issued auth session must not bypass suspension.
+
+## 1.4 Initial Supabase schema
+
+Create and document the first version of:
+
+- [ ] `profiles`
+- [ ] `libraries`
+- [ ] `library_members`
+- [ ] `admin_users` (for platform administrators; provision securely)
+- [ ] Approval status fields and timestamps.
+- [ ] Necessary indexes and foreign keys.
+- [ ] Row Level Security (RLS) policies.
+- [ ] Secure database functions or Edge Functions for registration and approval-related operations.
+
+Suggested conceptual fields:
+
+**`profiles`**
+- `id` — matches the Supabase Auth user ID.
+- `full_name`
+- `mobile`
+- `created_at`
+- `updated_at`
+
+**`libraries`**
+- `id`
+- `name`
+- `created_at`
+- `updated_at`
+
+**`library_members`**
+- `id`
+- `library_id`
+- `user_id`
+- `role`
+- `approval_status`
+- `reviewed_at`
+- `reviewed_by`
+- `rejection_reason`
+- `created_at`
+
+Use constraints to prevent duplicate or invalid owner-library relationships. Decide whether one owner can manage multiple libraries before enforcing a one-library-per-owner constraint.
+
+## 1.5 Phase 1 acceptance criteria
+
+- [ ] A new owner can register with library name, owner name and mobile number.
+- [ ] OTP verification works with the configured Supabase SMS provider.
+- [ ] A verified registration is stored with `pending` status.
+- [ ] Pending, rejected and suspended owners cannot access protected library data.
+- [ ] Approved owners can enter the application.
+- [ ] Signing out and signing back in preserves the correct account state.
+- [ ] RLS prevents one owner from reading another library's private records.
+- [ ] No privileged secret is included in the Flutter application.
+
+**Phase 1 deliverable:** A working Flutter foundation with secure owner onboarding and an approval-gated account experience.
+
+---
+
+# Phase 2 — Student & Seat Management
+
+**Project:** `my_library`  
+**Goal:** Enable an approved owner to configure a study library and manage students, batches and seats.
+
+## 2.1 Library profile and setup
+
+- [ ] View and edit library name and profile details.
+- [ ] Configure total seat capacity.
+- [ ] Configure library operating hours.
+- [ ] Configure fee defaults, if needed.
+- [ ] Display library information in the owner dashboard.
+
+## 2.2 Batch management
+
+Do not hardcode only morning and evening batches. Allow owners to create and edit configurable batches.
+
+Batch fields:
+
+- [ ] Batch name (e.g. Morning, Evening).
+- [ ] Start time.
+- [ ] End time.
+- [ ] Active/inactive status.
+- [ ] Optional capacity or seat-availability rules.
+
+Examples:
+
+- Morning: 06:00–12:00.
+- Evening: 14:00–22:00.
+
+Define clearly whether seats are shared between batches or permanently assigned. The seat allocation model must support the chosen policy without double-booking.
+
+## 2.3 Seat management
+
+- [ ] Create seats individually or generate seats in bulk.
+- [ ] Edit seat number/name.
+- [ ] Enable or disable a seat.
+- [ ] Allocate a seat to a student.
+- [ ] Release a seat when a student leaves or changes seat.
+- [ ] Filter seats by batch, if applicable.
+- [ ] Prevent overlapping or duplicate allocations according to the library's seat policy.
+
+Suggested seat states:
+
+| State | Meaning |
+|---|---|
+| Available | No active allocation |
+| Occupied | Allocated to an active student |
+| Disabled | Not available for allocation |
+| Reserved | Temporarily held, if this feature is enabled |
+
+The UI may use colors for these states, but always include readable labels and a legend.
+
+## 2.4 Seat matrix
+
+- [ ] Display seats in a clear grid.
+- [ ] Show seat number and current state.
+- [ ] Filter by batch or seat status.
+- [ ] Tap a seat to view its allocation/student details.
+- [ ] Allocate, transfer or release a seat through validated actions.
+- [ ] Refresh the matrix after successful changes.
+
+## 2.5 Student management
+
+Student fields:
+
+- [ ] Student name (required).
+- [ ] Student mobile number (required).
+- [ ] Parent/guardian mobile number (optional).
+- [ ] Address (optional).
+- [ ] Joining date.
+- [ ] Seat allocation.
+- [ ] Batch.
+- [ ] Monthly fee.
+- [ ] Fee due date or billing-cycle settings.
+- [ ] Student status.
+
+Student operations:
+
+- [ ] Add student.
+- [ ] View student profile.
+- [ ] Edit student details.
+- [ ] Search by name or mobile.
+- [ ] Filter by batch, seat and status.
+- [ ] Activate/deactivate student.
+- [ ] Transfer student to another seat or batch.
+- [ ] Handle student departure without destroying financial history.
+
+Prefer soft deactivation/archiving over hard deletion when a student has fee or payment history.
+
+## 2.6 Dashboard overview
+
+Display:
+
+- [ ] Total configured seats.
+- [ ] Occupied seats.
+- [ ] Available seats.
+- [ ] Disabled seats.
+- [ ] Active students.
+- [ ] Inactive students.
+- [ ] Batch-wise student counts.
+
+Define whether counts are unique students or allocations, especially if a student can use more than one time slot.
+
+## 2.7 Phase 2 database additions
+
+- [ ] `batches`
+- [ ] `seats`
+- [ ] `students`
+- [ ] `seat_allocations` (recommended to preserve allocation history)
+
+All library-specific tables must include `library_id` and have appropriate RLS policies. Validate seat ownership and student ownership on the backend; do not trust IDs sent by the client.
+
+## 2.8 Phase 2 acceptance criteria
+
+- [ ] Owner can configure library capacity.
+- [ ] Owner can create and manage batches.
+- [ ] Owner can add, view, edit, search and deactivate students.
+- [ ] Owner can allocate and release seats.
+- [ ] Seat matrix accurately reflects current allocations.
+- [ ] The system prevents invalid or conflicting allocations.
+- [ ] One library cannot read or modify another library's records.
+
+**Phase 2 deliverable:** Complete student, batch and seat management in Flutter.
+
+---
+
+# Phase 3 — Fee & Payment Management
+
+**Project:** `my_library`  
+**Goal:** Track fee obligations, collect payments, generate receipts and report outstanding dues.
+
+## 3.1 Fee configuration and ledger
+
+For each student, support:
+
+- [ ] Monthly fee.
+- [ ] Billing period.
+- [ ] Fee due date.
+- [ ] Discounts or adjustments, if permitted.
+- [ ] Total amount due.
+- [ ] Total amount paid.
+- [ ] Outstanding balance.
+- [ ] Next due date.
+- [ ] Student-wise fee history.
+
+Clearly distinguish a fee charge from a payment. A fee obligation should not be treated as money received.
+
+## 3.2 Payment collection
+
+Payment methods:
+
+- [ ] Cash.
+- [ ] UPI (recorded manually in the first version).
+- [ ] Other/manual method, if enabled.
+
+Payment scenarios:
+
+- [ ] Full payment.
+- [ ] Partial payment.
+- [ ] Advance payment.
+- [ ] Payment against an outstanding fee.
+- [ ] Discount or fee adjustment.
+- [ ] Correction through a reversal/adjustment record.
+
+For the initial version, recording a UPI payment is not the same as verifying it through a payment gateway. Do not display a payment as gateway-verified unless a real provider integration confirms it.
+
+## 3.3 Transaction safety
+
+- [ ] Every successful collection creates a separate payment record.
+- [ ] Do not overwrite or delete historical payments to correct mistakes.
+- [ ] Use a database transaction or trusted backend function to record a payment and update related ledger state consistently.
+- [ ] Prevent accidental duplicate submissions with an idempotency strategy.
+- [ ] Store who recorded the payment and when.
+- [ ] Keep an audit trail for reversals and adjustments.
+
+## 3.4 Receipt generation
+
+Receipt details:
+
+- [ ] Library name and available contact details.
+- [ ] Unique receipt number.
+- [ ] Student name and mobile.
+- [ ] Seat and batch, where applicable.
+- [ ] Payment date and time.
+- [ ] Payment method.
+- [ ] Amount received.
+- [ ] Billing period or fee reference.
+- [ ] Previous outstanding amount.
+- [ ] Remaining outstanding amount.
+- [ ] Optional notes.
+
+Receipt actions:
+
+- [ ] Preview receipt.
+- [ ] Generate/download PDF.
+- [ ] Share receipt using the device share sheet.
+- [ ] Open WhatsApp with a prefilled receipt message or receipt link.
+- [ ] View receipt history.
+
+## 3.5 Financial dashboard and reports
+
+- [ ] Today's collection.
+- [ ] Weekly collection.
+- [ ] Monthly collection.
+- [ ] Yearly collection.
+- [ ] Cash collection.
+- [ ] UPI-recorded collection.
+- [ ] Total outstanding fees.
+- [ ] Student-wise payment history.
+- [ ] Pending dues list.
+- [ ] Date-range filter.
+
+Use the library's configured timezone for report boundaries. Define whether weekly reports start on Monday or another configured day.
+
+## 3.6 Phase 3 database additions
+
+- [ ] `fee_records` or `fee_charges`
+- [ ] `payments`
+- [ ] `payment_adjustments` / reversal records
+- [ ] `receipts`
+
+Store monetary values using an appropriate fixed-precision numeric type, not floating-point values. Store currency explicitly if the platform may support more than one currency in the future.
+
+## 3.7 Phase 3 acceptance criteria
+
+- [ ] Owner can see each student's fee balance.
+- [ ] Owner can record full, partial and advance payments.
+- [ ] Payment history remains auditable.
+- [ ] Receipt numbers are unique within the defined scope.
+- [ ] Receipt totals and remaining balances are correct.
+- [ ] Weekly and monthly reports match the underlying transactions.
+- [ ] A library cannot access another library's financial records.
+
+**Phase 3 deliverable:** A reliable fee ledger, payment collection workflow, receipts and financial reporting.
+
+---
+
+# Phase 4 — Communication, Reports & Flutter Release
+
+**Project:** `my_library`  
+**Goal:** Complete owner workflows, add messaging and exports, test the app and prepare a production release.
+
+## 4.1 WhatsApp messaging
+
+Provide messaging entry points for:
+
+- [ ] One student.
+- [ ] Multiple selected students.
+- [ ] All active students.
+- [ ] Students with pending fees.
+- [ ] Students in a selected batch.
+
+Message templates:
+
+- [ ] Fee reminder.
+- [ ] Payment confirmation.
+- [ ] Library announcement.
+- [ ] General/custom message.
+
+For the first version, use WhatsApp click-to-chat or a device share flow with a prefilled message. The owner must review and send the message in WhatsApp.
+
+Important distinction:
+
+- Opening WhatsApp with a prefilled message is not automated message delivery.
+- True automated messaging requires the official WhatsApp Business Platform/API, appropriate business setup, approved templates where required, and compliance with WhatsApp policies.
+- Do not send bulk messages silently or without the owner's explicit action.
+
+## 4.2 Reports and exports
+
+Reports:
+
+- [ ] Student list.
+- [ ] Active/inactive students.
+- [ ] Seat occupancy.
+- [ ] Batch-wise students.
+- [ ] Fee collection.
+- [ ] Pending dues.
+- [ ] Payment history.
+- [ ] Date-range financial report.
+
+Export options:
+
+- [ ] PDF.
+- [ ] Excel-compatible spreadsheet.
+
+Exports must respect the current owner's library scope and applied filters.
+
+## 4.3 Notifications and reminders
+
+- [ ] In-app notifications for relevant events.
+- [ ] Upcoming fee due indicators.
+- [ ] Pending fee indicators.
+- [ ] Important library announcements.
+
+Push notifications may be added after the core workflows are stable. Obtain and respect user permissions.
+
+## 4.4 Final dashboard and UX
+
+- [ ] Recent student registrations.
+- [ ] Recent payments.
+- [ ] Upcoming fee dues.
+- [ ] Seat occupancy percentage.
+- [ ] Quick actions.
+- [ ] Global student search within the owner's library.
+- [ ] Consistent loading, empty, success and error states.
+- [ ] Accessible labels and readable status indicators.
+
+## 4.5 Testing and production readiness
+
+- [ ] Unit tests for fee and balance calculations.
+- [ ] Widget tests for key screens and forms.
+- [ ] Integration tests for registration, student, seat and payment workflows.
+- [ ] Test pending, approved, rejected and suspended accounts.
+- [ ] Test cross-library data isolation.
+- [ ] Test duplicate payment submission.
+- [ ] Test seat allocation conflicts.
+- [ ] Test poor network and session expiry.
+- [ ] Review logs for sensitive information.
+- [ ] Configure production Supabase environment.
+- [ ] Create Android release build.
+- [ ] Document deployment and support procedures.
+
+## 4.6 Phase 4 acceptance criteria
+
+- [ ] Owner can initiate individual and multi-student WhatsApp handoffs.
+- [ ] The app clearly explains that the owner sends messages in WhatsApp for the click-to-chat version.
+- [ ] Reports and exports show accurate, filtered data.
+- [ ] Core workflows pass tests.
+- [ ] No critical cross-library authorization issue remains.
+- [ ] Production build can be installed and used successfully.
+
+**Phase 4 deliverable:** A tested, production-ready Flutter owner application.
+
+---
+
+# Phase 5 — Super Admin Website
+
+**Project:** `admin_library`  
+**Technology:** Next.js + Supabase  
+**Goal:** Build your private platform-control website after the owner app and its backend workflows are established.
+
+## 5.1 Next.js foundation
+
+- [ ] Create the Next.js project.
+- [ ] Configure TypeScript.
+- [ ] Configure Supabase client for server-side and browser use as appropriate.
+- [ ] Configure secure session handling.
+- [ ] Create a protected admin route structure.
+- [ ] Build reusable layout, navigation, tables, filters and forms.
+- [ ] Add loading, empty and error states.
+- [ ] Configure environment variables.
+- [ ] Never expose the Supabase service-role key to browser code.
+
+Suggested structure:
+
+```text
+admin_library/
+  src/
+    app/
+      login/
+      dashboard/
+      owners/
+      libraries/
+      subscriptions/
+      audit-logs/
+    components/
+    features/
+      auth/
+      owners/
+      libraries/
+      analytics/
+      subscriptions/
+    lib/
+      supabase/
+      auth/
+      permissions/
+    types/
+  public/
+  tests/
+```
+
+## 5.2 Private admin authentication
+
+- [ ] Admin login.
+- [ ] No public admin registration.
+- [ ] Provision the initial Super Admin through a trusted, controlled process.
+- [ ] Verify admin role on the server for every protected operation.
+- [ ] Protect all admin pages and server actions/API routes.
+- [ ] Support secure logout and session expiry.
+
+Hiding an admin page in the frontend is not authorization. Every sensitive operation must independently verify the caller's admin permissions.
+
+## 5.3 Owner approval management
+
+Display registration information:
+
+- [ ] Owner name.
+- [ ] Mobile number.
+- [ ] Library name.
+- [ ] Registration date.
+- [ ] Approval status.
+- [ ] Review history.
+
+Admin actions:
+
+- [ ] View registration details.
+- [ ] Approve owner.
+- [ ] Reject owner with a reason.
+- [ ] Suspend an approved owner.
+- [ ] Reactivate a suspended owner.
+- [ ] Search and filter registrations.
+
+Approval must be performed by a trusted server-side operation that checks the authenticated admin identity and records the reviewer and timestamp.
+
+## 5.4 Library management
+
+- [ ] List all registered libraries.
+- [ ] View library details.
+- [ ] View associated owner(s).
+- [ ] View total seats.
+- [ ] View active student count.
+- [ ] View registration date.
+- [ ] View library status.
+- [ ] Search and filter libraries.
+
+Platform-level overview data should be returned through controlled server-side queries or functions. Do not give every owner access to platform-wide records.
+
+## 5.5 Platform analytics
+
+Dashboard metrics:
+
+- [ ] Total registered libraries.
+- [ ] Approved libraries/owners.
+- [ ] Pending approvals.
+- [ ] Rejected registrations.
+- [ ] Suspended accounts.
+- [ ] Total students across the platform.
+- [ ] Total configured seats across the platform.
+- [ ] Recently registered libraries.
+
+Define every metric precisely and calculate it from authorized backend data.
+
+## 5.6 Subscription and license management
+
+Prepare the platform for future monetization:
+
+- [ ] Plan definitions.
+- [ ] Free trial, if offered.
+- [ ] Monthly plans.
+- [ ] Yearly plans.
+- [ ] Manual plan assignment.
+- [ ] Start and expiry dates.
+- [ ] Renewal status.
+- [ ] Expired account handling.
+- [ ] Subscription history.
+
+Do not treat subscription status as the same thing as owner approval. An owner may be approved but have an expired plan; the access policy should handle these states explicitly.
+
+## 5.7 Admin audit logs
+
+Record important actions:
+
+- [ ] Owner approved.
+- [ ] Owner rejected.
+- [ ] Account suspended.
+- [ ] Account reactivated.
+- [ ] Subscription changed.
+- [ ] Library-level settings changed.
+
+Each audit entry should record the actor, action, target, timestamp and relevant non-sensitive metadata. Do not store OTPs, passwords, access tokens or unnecessary personal data in logs.
+
+## 5.8 Phase 5 acceptance criteria
+
+- [ ] Only authorized platform administrators can access the admin website.
+- [ ] Admin can review and approve/reject owner registrations.
+- [ ] Admin can suspend and reactivate owners.
+- [ ] Flutter app reflects approval and suspension changes.
+- [ ] Admin can inspect platform-level library information.
+- [ ] Analytics are accurate and access-controlled.
+- [ ] Admin actions are recorded in audit logs.
+- [ ] No service-role secret is exposed in the browser.
+- [ ] Owners cannot call admin-only operations.
+
+**Phase 5 deliverable:** A private Next.js Super Admin Panel that controls platform access and manages the multi-library SaaS.
+
+---
+
+## 3. Shared Backend & Data-Security Rules
+
+These rules apply throughout all five phases.
+
+### Multi-tenant isolation
+
+- Every library-owned business record must have a `library_id`.
+- RLS must be enabled on every exposed table containing private data.
+- Policies must verify that the authenticated user is an authorized member of the record's library.
+- Do not rely only on client-side filters such as `.eq('library_id', ...)`.
+- Validate relationships on the backend: a student, seat, batch, payment or receipt must belong to the same library as the operation.
+- Use database constraints and transactions for operations that must remain consistent.
+
+### Authorization layers
+
+1. **Authentication:** Is the user signed in?
+2. **Membership:** Does the user belong to this library?
+3. **Platform approval:** Is the owner approved and not suspended?
+4. **Subscription entitlement:** Is the account allowed to use the requested feature, if plans are enabled?
+5. **Role permission:** Is the user allowed to perform this particular action?
+
+Enforce these checks in RLS policies and trusted backend operations as appropriate.
+
+### Secrets and privileged operations
+
+- Flutter and browser clients may use the Supabase publishable/anon key with correctly configured RLS.
+- Keep service-role/secret keys only in trusted server environments.
+- Never accept an admin role or approval status from an untrusted client.
+- Use server-side Next.js code or Supabase Edge Functions for privileged actions.
+- Protect sensitive endpoints against unauthorized calls.
+- Keep secrets out of source control and logs.
+
+### Data integrity
+
+- Use foreign keys, unique constraints and indexes.
+- Use fixed-precision numeric fields for money.
+- Keep payment records auditable.
+- Preserve student and seat-allocation history when needed.
+- Use transactions for payment and allocation workflows.
+- Define timezone and date-boundary behavior for fee reports.
+- Add database migrations to version schema changes.
+
+---
+
+## 4. Development Workflow for Every Phase
+
+Follow this workflow for each phase:
+
+1. Read this `PROJECT.md` before making changes.
+2. Inspect the existing repository and identify completed work.
+3. Confirm the current phase and its acceptance criteria.
+4. Review the current database schema and existing migrations before changing them.
+5. Write a short implementation plan.
+6. Implement only the current phase unless a prerequisite from a later phase is essential.
+7. Add or update database migrations and RLS policies with backend changes.
+8. Run formatting, static analysis, tests and relevant build checks.
+9. Fix errors introduced by the implementation.
+10. Update this file's progress checklist and record important technical decisions.
+11. Summarize changed files, completed tasks, test results and remaining work.
+12. Do not mark a phase complete until all its acceptance criteria pass.
+
+### AI coding-agent rules
+
+- Do not rebuild working features without a clear reason.
+- Do not silently change the database schema or authorization model.
+- Do not use mock data as if it were production data.
+- Do not skip RLS policies for convenience.
+- Do not put privileged secrets in Flutter or browser code.
+- Do not implement book inventory, book issuing or book-return features; they are outside this product scope.
+- Keep UI, business logic and data access reasonably separated.
+- Prefer small, reviewable changes.
+- If a requirement is ambiguous and affects data integrity or access control, explain the ambiguity and ask before making an irreversible design decision.
+
+---
+
+## 5. Overall Project Progress
+
+Update this section as development proceeds.
+
+| Phase | Project | Status | Completion date |
+|---|---|---|---|
+| Phase 1 — Foundation & Owner Onboarding | `my_library` | Not started | — |
+| Phase 2 — Student & Seat Management | `my_library` | Not started | — |
+| Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
+| Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
+| Phase 5 — Super Admin Website | `admin_library` | Not started | — |
+
+### Current development phase
+
+**Phase 1 — Foundation & Owner Onboarding**
+
+Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
+
+---
+
+## 6. Definition of Project Completion
+
+The project is considered complete when:
+
+- A library owner can register and verify their mobile number.
+- You can approve or reject the registration through the Super Admin website.
+- Only approved and eligible owners can use protected features.
+- Each owner can manage their library's students, seats and batches.
+- Owners can track fees, record payments and generate receipts.
+- Owners can create WhatsApp message handoffs and generate reports.
+- The Super Admin can manage all registered libraries without exposing one library's private data to another owner.
+- RLS, server-side authorization, tests and production configuration are in place.
+
+**Product boundary:** This is a study-library operations platform for owners—not a book management system.
