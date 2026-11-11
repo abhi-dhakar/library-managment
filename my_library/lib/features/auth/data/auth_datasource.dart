@@ -21,12 +21,12 @@ class AuthDatasource {
   /// it with [verifyOtp].
   Future<void> sendOtp(String phone) async {
     try {
-      await client.auth.signInWithOTP(
+      await client.auth.signInWithOtp(
         phone: phone,
         // The auth session is created when the OTP is verified in [verifyOtp].
       );
     } on sb.AuthException catch (e) {
-      throw ServerFailure(e.message ?? 'Failed to send OTP');
+      throw ServerFailure(e.message);
     } on Exception catch (e) {
       throw NetworkFailure(e.toString());
     }
@@ -45,11 +45,11 @@ class AuthDatasource {
       );
       final user = response.user;
       if (user == null) {
-        throw ServerFailure('No user returned after OTP verification');
+        throw const ServerFailure('No user returned after OTP verification');
       }
       return user;
     } on sb.AuthException catch (e) {
-      throw ServerFailure(e.message ?? 'Invalid or expired OTP');
+      throw ServerFailure(e.message);
     } on Exception catch (e) {
       throw NetworkFailure(e.toString());
     }
@@ -75,9 +75,9 @@ class AuthDatasource {
       );
       return Map<String, dynamic>.from(result as Map);
     } on sb.PostgrestException catch (e) {
-      throw ServerFailure(e.message ?? 'Registration failed');
+      throw ServerFailure(e.message);
     } on sb.AuthException catch (e) {
-      throw ServerFailure(e.message ?? 'Session not authenticated');
+      throw ServerFailure(e.message);
     } on Exception catch (e) {
       throw NetworkFailure(e.toString());
     }
@@ -91,13 +91,12 @@ class AuthDatasource {
     try {
       await client.auth.signOut();
     } on sb.AuthException catch (e) {
-      throw ServerFailure(e.message ?? 'Sign out failed');
+      throw ServerFailure(e.message);
     } on Exception catch (e) {
       throw NetworkFailure(e.toString());
     }
   }
 
   /// Stream of auth state changes; emits on sign in / sign out / token refresh.
-  Stream<sb.AuthStateChangeData> get authStateChanges =>
-      client.auth.onAuthStateChange;
+  Stream<sb.AuthState> get authStateChanges => client.auth.onAuthStateChange;
 }

@@ -1,7 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
-import 'package:my_library/core/config/app_config.dart';
-
 /// Singleton accessor to the configured Supabase client.
 ///
 /// The client is initialized once in `main.dart` via `Supabase.initialize`.
@@ -20,12 +18,6 @@ class SupabaseClient {
   /// Throws [StateError] if `Supabase.initialize` has not been called yet
   /// (e.g. before `main` runs).
   sb.SupabaseClient get client {
-    final c = sb.Supabase.instance.client;
-    if (!c.isInitialized) {
-      throw StateError(
-        'Supabase client is not initialized. Call Supabase.initialize in main.',
-      );
-    }
-    return c;
+    return sb.Supabase.instance.client;
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:my_library/core/errors/failure.dart';
 import 'package:my_library/features/auth/data/auth_repository.dart';
@@ -7,11 +8,7 @@ import 'package:my_library/features/auth/domain/user_model.dart';
 /// Holds the result of loading the current user's membership.
 @immutable
 class AuthState {
-  const AuthState({
-    this.user,
-    this.error,
-    this.isLoading = false,
-  });
+  const AuthState({this.user, this.error, this.isLoading = false});
 
   final UserModel? user;
   final Failure? error;
@@ -19,11 +16,7 @@ class AuthState {
 
   bool get isAuthenticated => user != null;
 
-  AuthState copyWith({
-    UserModel? user,
-    Failure? error,
-    bool? isLoading,
-  }) {
+  AuthState copyWith({UserModel? user, Failure? error, bool? isLoading}) {
     return AuthState(
       user: user ?? this.user,
       error: error ?? this.error,

@@ -1,3 +1,5 @@
+import com.android.build.gradle.LibraryExtension
+
 allprojects {
     repositories {
         google()
@@ -15,6 +17,12 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
+subprojects {
+    afterEvaluate {
+        extensions.findByType<LibraryExtension>()?.compileSdk = 36
+    }
+}
+
 subprojects {
     project.evaluationDependsOn(":app")
 }

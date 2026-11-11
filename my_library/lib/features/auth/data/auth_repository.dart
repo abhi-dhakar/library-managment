@@ -57,7 +57,7 @@ class AuthRepository {
   Future<UserModel> getCurrentUser() async {
     final authUser = _datasource.currentUser;
     if (authUser == null) {
-      throw ServerFailure('No authenticated user');
+      throw const ServerFailure('No authenticated user');
     }
 
     // Query the membership joined with profile + library. RLS guarantees the
@@ -84,7 +84,7 @@ class AuthRepository {
     if (response == null) {
       // Authenticated but no membership record — should not happen after a
       // successful registration, but handle gracefully.
-      throw ServerFailure('No library membership found for your account');
+      throw const ServerFailure('No library membership found for your account');
     }
 
     return UserModel.fromMap({
@@ -102,5 +102,5 @@ class AuthRepository {
   Future<void> signOut() => _datasource.signOut();
 
   /// Stream of auth state changes for the router to react to sign in / out.
-  Stream<AuthStateChangeData> get authStateChanges => _datasource.authStateChanges;
+  Stream<AuthState> get authStateChanges => _datasource.authStateChanges;
 }

@@ -57,11 +57,20 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+dependency_overrides:
+  # Supabase 1.x allows this range, while 3.5.1 hard-codes Android API 31.
+  app_links: ^5.0.0
+  # Supabase 1.x allows this range, while 5.0.0 still references the removed
+  # Android v1 Registrar API used by older Flutter plugin implementations.
+  sign_in_with_apple: ^6.1.0
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
 flutter:
+  assets:
+    - .env
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

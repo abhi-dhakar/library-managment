@@ -63,12 +63,12 @@ class UserModel extends Equatable {
 
   @override
   List<Object?> get props => [
-        id,
-        fullName,
-        mobile,
-        libraryId,
-        libraryName,
-        role,
-        approvalStatus,
-      ];
+    id,
+    fullName,
+    mobile,
+    libraryId,
+    libraryName,
+    role,
+    approvalStatus,
+  ];
 }

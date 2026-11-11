@@ -25,8 +25,13 @@ class AppConfig {
   /// is missing, rather than failing with cryptic network errors later.
   static void assertConfigured() {
     final missing = <String>[];
-    if (supabaseUrl.isEmpty) missing.add('SUPABASE_URL');
-    if (supabaseAnonKey.isEmpty) missing.add('SUPABASE_ANON_KEY');
+    if (supabaseUrl.isEmpty || supabaseUrl.contains('your-project-ref')) {
+      missing.add('SUPABASE_URL');
+    }
+    if (supabaseAnonKey.isEmpty ||
+        supabaseAnonKey.contains('your-project-anon-key')) {
+      missing.add('SUPABASE_ANON_KEY');
+    }
     if (missing.isNotEmpty) {
       throw ArgumentError(
         'Missing required configuration: ${missing.join(', ')}. '

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:my_library/core/errors/failure.dart';
 import 'package:my_library/core/utils/validators.dart';
 import 'package:my_library/core/widgets/app_button.dart';
 import 'package:my_library/core/widgets/app_text_field.dart';
-import 'package:my_library/features/auth/domain/auth_provider.dart;
+import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// Registration screen: owner enters library name, owner name, and mobile
 /// number, then taps "Send OTP". Supabase sends the OTP via SMS and the owner
@@ -33,24 +35,38 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   Future<void> _sendOtp() async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Send the OTP via Supabase Auth SMS provider.
-    await ref.read(authRepositoryProvider).sendOtp(
-          _mobileController.text.trim(),
-        );
+    try {
+      // Send the OTP via Supabase Auth SMS provider.
+      await ref
+          .read(authRepositoryProvider)
+          .sendOtp(_mobileController.text.trim());
+    } on Failure catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.userMessage)));
+      return;
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.toString())));
+      return;
+    }
 
     if (!mounted) return;
 
     // Carry the registration details to the OTP screen so the trusted backend
     // RPC can create the profile + library after verification. These are
     // supplied by the owner in this form, not derived from the client.
-    await Navigator.of(context).pushNamed(
-      '/verify-otp',
+    final uri = Uri(
+      path: '/verify-otp',
       queryParameters: {
         'phone': _mobileController.text.trim(),
         'library_name': _libraryNameController.text.trim(),
         'owner_name': _ownerNameController.text.trim(),
       },
     );
+    if (!mounted) return;
+    GoRouter.of(context).go(uri.toString(), extra: {'isRegistration': true});
   }
 
   @override
@@ -77,8 +93,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
                 Text(
                   'Enter your library and owner details to get started.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 32),
@@ -86,7 +102,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
                   label: 'Library name',
                   hint: 'e.g. City Study Library',
                   controller: _libraryNameController,
-                  validator: (v) => Validators.required(v, field: 'Library name'),
+                  validator: (v) =>
+                      Validators.required(v, field: 'Library name'),
                 ),
                 const SizedBox(height: 16),
                 AppTextField(
@@ -122,7 +139,9 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
                   const SizedBox(height: 16),
                 ],
                 TextButton(
-                  onPressed: authState.isLoading ? null : () => _signIn(context),
+                  onPressed: authState.isLoading
+                      ? null
+                      : () => _signIn(context),
                   child: const Text('Already have an account? Sign in'),
                 ),
               ],
@@ -134,6 +153,6 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   }
 
   void _signIn(BuildContext context) {
-    Navigator.of(context).pushNamed('/login');
+    GoRouter.of(context).go('/login');
   }
 }

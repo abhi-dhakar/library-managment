@@ -117,7 +117,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   // Refresh the router whenever auth state changes so the redirect guard
   // re-evaluates which screen to show.
-  ref.listen(authProvider, (_, __) {
+  ref.listen(authProvider, (_, _) {
     router.refresh();
   });
 

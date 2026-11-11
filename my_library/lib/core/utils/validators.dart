@@ -14,8 +14,11 @@ class Validators {
   }
 
   /// Requires a value of at least [minLength] non-whitespace characters.
-  static String? minLength(String? value, int minLength,
-      {String field = 'This field'}) {
+  static String? minLength(
+    String? value,
+    int minLength, {
+    String field = 'This field',
+  }) {
     if (value == null || value.trim().length < minLength) {
       return '$field must be at least $minLength characters';
     }
@@ -23,7 +26,7 @@ class Validators {
   }
 
   /// Validates a mobile number: optional leading '+', digits only, reasonable
-    /// length.
+  /// length.
   static String? mobile(String? value) {
     if (value == null || value.trim().isEmpty) {
       return 'Mobile number is required';

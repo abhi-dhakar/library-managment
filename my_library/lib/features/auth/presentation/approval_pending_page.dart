@@ -41,8 +41,8 @@ class ApprovalPendingPage extends ConsumerWidget {
                 'and it is pending approval from the platform administrator. '
                 'You will be able to use the app once approved.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -50,9 +50,9 @@ class ApprovalPendingPage extends ConsumerWidget {
                 Text(
                   'Status: ${user.approvalStatus}',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -71,7 +71,9 @@ class ApprovalPendingPage extends ConsumerWidget {
               ),
               const SizedBox(height: 12),
               TextButton(
-                onPressed: authState.isLoading ? null : () => _refresh(ref),
+                onPressed: authState.isLoading
+                    ? null
+                    : () => _refresh(context, ref),
                 child: const Text('Check status again'),
               ),
             ],
@@ -81,13 +83,12 @@ class ApprovalPendingPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _refresh(WidgetRef ref) async {
+  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
     await ref.read(authProvider.notifier).loadCurrentUser();
-    if (!mounted) return;
+    if (!context.mounted) return;
     // Reloading may change approval status; the router will redirect if it
     // moved to approved / rejected / suspended.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Status refreshed')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Status refreshed')));
   }
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import 'package:my_library/core/errors/failure.dart';
 import 'package:my_library/core/utils/validators.dart';
 import 'package:my_library/core/widgets/app_button.dart';
 import 'package:my_library/core/widgets/app_text_field.dart';
@@ -49,8 +51,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               Text(
                 'Enter your mobile number to sign in.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
@@ -65,24 +67,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               const SizedBox(height: 24),
               AppButton(
                 isLoading: authState.isLoading,
-                onPressed: authState.isLoading
-                    ? null
-                    : () => _sendOtp(context),
+                onPressed: authState.isLoading ? null : () => _sendOtp(context),
                 child: const Text('Send OTP'),
               ),
               const SizedBox(height: 16),
               if (authState.error != null) ...[
                 Text(
                   authState.error!.userMessage,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
               ],
               TextButton(
-                onPressed: authState.isLoading ? null : () => _register(context),
+                onPressed: authState.isLoading
+                    ? null
+                    : () => _register(context),
                 child: const Text("Don't have an account? Register"),
               ),
             ],
@@ -92,23 +92,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
-  void _sendOtp(BuildContext context) {
+  Future<void> _sendOtp(BuildContext context) async {
     final phone = _phoneController.text.trim();
     final error = Validators.mobile(phone);
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
       return;
     }
-    ref.read(authRepositoryProvider).sendOtp(phone);
-    if (!mounted) return;
-    Navigator.of(context).pushNamed(
-      '/verify-otp',
-      queryParameters: {'phone': phone},
-      extra: {'isRegistration': false},
-    );
+    try {
+      await ref.read(authRepositoryProvider).sendOtp(phone);
+    } on Failure catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.userMessage)));
+      return;
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.toString())));
+      return;
+    }
+
+    if (!context.mounted) return;
+    final uri = Uri(path: '/verify-otp', queryParameters: {'phone': phone});
+    GoRouter.of(context).go(uri.toString(), extra: {'isRegistration': false});
   }
 
   void _register(BuildContext context) {
-    Navigator.of(context).pushNamed('/register');
+    GoRouter.of(context).go('/register');
   }
 }

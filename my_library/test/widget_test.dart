@@ -26,7 +26,10 @@ void main() {
     test('mobile rejects invalid values', () {
       expect(Validators.mobile(null), isNotNull);
       expect(Validators.mobile(''), isNotNull);
-      expect(Validators.mobile('123'), equals('Please enter a valid mobile number'));
+      expect(
+        Validators.mobile('123'),
+        equals('Please enter a valid mobile number'),
+      );
       expect(Validators.mobile('+91 98765 43210'), isNull);
     });
 

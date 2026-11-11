@@ -11,8 +11,6 @@ class AppColors {
   static const Color _primaryContainer = Color(0xFFD7EEF5);
   static const Color _secondary = Color(0xFF5D6D7E);
   static const Color _error = Color(0xFFB3261E);
-  static const Color _success = Color(0xFF1E7B4F);
-  static const Color _warning = Color(0xFFB45309);
   static const Color _surface = Color(0xFFFAFBFC);
   static const Color _surfaceContainer = Color(0xFFF2F5F7);
   static const Color _surfaceContainerHighest = Color(0xFFE7EBEF);
@@ -24,7 +22,6 @@ class AppColors {
     primaryContainer: _primaryContainer,
     secondary: _secondary,
     error: _error,
-    success: _success,
     surface: _surface,
     surfaceContainer: _surfaceContainer,
     surfaceContainerHighest: _surfaceContainerHighest,
@@ -35,8 +32,6 @@ class AppColors {
     outline: _outline,
     outlineVariant: _outlineVariant,
     onError: Colors.white,
-    onSuccess: Colors.white,
-    onWarning: Colors.white,
     brightness: Brightness.light,
   );
 }

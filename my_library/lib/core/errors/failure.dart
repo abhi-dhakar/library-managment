@@ -25,20 +25,20 @@ sealed class Failure {
 
 /// The operation could not be completed because of a server response.
 class ServerFailure extends Failure {
-  const ServerFailure([String? message]) : super(message);
+  const ServerFailure([super.message]);
 }
 
 /// The operation could not be completed because of a network problem.
 class NetworkFailure extends Failure {
-  const NetworkFailure([String? message]) : super(message);
+  const NetworkFailure([super.message]);
 }
 
 /// The operation could not be completed because input failed validation.
 class ValidationFailure extends Failure {
-  const ValidationFailure([String? message]) : super(message);
+  const ValidationFailure([super.message]);
 }
 
 /// An unexpected or unmapped failure.
 class UnknownFailure extends Failure {
-  const UnknownFailure([String? message]) : super(message);
+  const UnknownFailure([super.message]);
 }

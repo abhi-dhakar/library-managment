@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:my_library/features/auth/domain/auth_provider.dart;
+import 'package:my_library/core/widgets/app_button.dart';
+import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// Screen shown when an owner's access has been suspended by an admin.
 ///
@@ -38,8 +39,8 @@ class SuspendedPage extends ConsumerWidget {
                 'Your access to the platform has been disabled by an '
                 'administrator. Please contact support to resolve this.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),

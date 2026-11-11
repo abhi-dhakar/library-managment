@@ -31,10 +31,7 @@ class AppTheme {
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.lightColorScheme.primary,
         minimumSize: const Size(double.infinity, AppSpacing.buttonHeight),
-        side: BorderSide(
-          color: AppColors.lightColorScheme.outline,
-          width: 1.5,
-        ),
+        side: BorderSide(color: AppColors.lightColorScheme.outline, width: 1.5),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         ),
@@ -68,10 +65,13 @@ class AppTheme {
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        borderSide: BorderSide(color: AppColors.lightColorScheme.error, width: 1.5),
+        borderSide: BorderSide(
+          color: AppColors.lightColorScheme.error,
+          width: 1.5,
+        ),
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       elevation: 0,
       color: AppColors.lightColorScheme.surfaceContainer,
       shape: RoundedRectangleBorder(

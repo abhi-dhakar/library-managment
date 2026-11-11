@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:my_library/features/auth/domain/auth_provider.dart;
+import 'package:my_library/core/widgets/app_button.dart';
+import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// Screen shown when an owner's registration was rejected.
 ///
@@ -12,7 +13,6 @@ class RejectedPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
-    final user = authState.user;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Registration Rejected')),
@@ -39,8 +39,8 @@ class RejectedPage extends ConsumerWidget {
                 'administrator. If you believe this is in error, contact '
                 'support with your library name and mobile number.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),

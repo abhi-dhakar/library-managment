@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'dart:async';
+
 import 'package:my_library/core/utils/validators.dart';
 import 'package:my_library/core/widgets/app_button.dart';
 import 'package:my_library/core/widgets/app_text_field.dart';
-import 'package:my_library/features/auth/domain/auth_provider.dart;
+import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// OTP verification screen.
 ///
@@ -41,7 +43,8 @@ class OtpVerificationPage extends ConsumerStatefulWidget {
   final String ownerName;
 
   @override
-  ConsumerState<OtpVerificationPage> createState() => _OtpVerificationPageState();
+  ConsumerState<OtpVerificationPage> createState() =>
+      _OtpVerificationPageState();
 }
 
 class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
@@ -81,9 +84,8 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
     if (_resendSeconds > 0) return;
     await ref.read(authRepositoryProvider).sendOtp(widget.phone);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('OTP sent again')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('OTP sent again')));
     _startResendTimer();
   }
 
@@ -91,7 +93,8 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
     final otp = _otpController.text.trim();
     final error = Validators.otp(otp);
     if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
       return;
     }
 
@@ -112,9 +115,8 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
       return;
     }
 
@@ -137,7 +139,9 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authProvider);
-    final buttonLabel = widget.isRegistration ? 'Verify & Register' : 'Verify & Sign in';
+    final buttonLabel = widget.isRegistration
+        ? 'Verify & Register'
+        : 'Verify & Sign in';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Verify OTP')),
@@ -157,8 +161,8 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
               Text(
                 'A code was sent to ${widget.phone}. Enter it below.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 32),
@@ -195,15 +199,15 @@ class _OtpVerificationPageState extends ConsumerState<OtpVerificationPage> {
               if (authState.error != null) ...[
                 Text(
                   authState.error!.userMessage,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.error,
-                  ),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
               ],
               TextButton(
-                onPressed: authState.isLoading ? null : () => Navigator.of(context).pop(),
+                onPressed: authState.isLoading
+                    ? null
+                    : () => Navigator.of(context).pop(),
                 child: const Text('Back'),
               ),
             ],
