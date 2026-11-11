@@ -1,60 +1,85 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:my_library/core/config/app_config.dart';
 import 'package:my_library/core/errors/failure.dart';
 import 'package:my_library/features/auth/data/auth_datasource.dart';
 import 'package:my_library/features/auth/domain/user_model.dart';
 
 /// Repository for owner auth and registration business rules.
 ///
-/// Coordinates Supabase Auth (OTP send/verify) with the trusted backend RPC
-/// that creates the profile + library + membership. Never trusts
-/// client-supplied `user_id`, `role`, `approval_status`, or `library_id`.
+/// Authentication is **Google OAuth** (via Supabase Auth). After sign-in there
+/// may or may not be a library membership yet:
+///
+/// - no membership  → the owner must complete registration (`/register`)
+/// - membership     → the app routes by `approval_status`
+///
+/// Registration is stored by the trusted backend RPC `register_owner`, which
+/// derives `user_id` from `auth.uid()`. Client-supplied `user_id`, `role`,
+/// `approval_status`, or `library_id` are never trusted.
 class AuthRepository {
   AuthRepository(this._datasource);
 
   final AuthDatasource _datasource;
 
-  /// Sends an OTP to [phone] via Supabase Auth SMS provider.
-  Future<void> sendOtp(String phone) => _datasource.sendOtp(phone);
+  /// The deep link Supabase redirects to after the Google consent screen.
+  static String get redirectUrl => AppConfig.authRedirectUrl;
 
-  /// Verifies the OTP and establishes an authenticated session without
-  /// creating any profile or library records. Used for signing in existing
-  /// owners.
-  Future<User> verifyOtp(String phone, String otp) =>
-      _datasource.verifyOtp(phone, otp);
+  /// Returns the raw Supabase auth user for the current session, if any.
+  User? get currentAuthUser => _datasource.currentUser;
 
-  /// Verifies the OTP, then creates the owner's profile, library, and pending
-  /// membership through a trusted backend RPC.
+  /// Starts Google sign-in. The session completes when the app receives the
+  /// OAuth callback deep link, which `supabase_flutter` consumes and reports on
+  /// [authStateChanges].
+  Future<void> signInWithGoogle() =>
+      _datasource.signInWithGoogle(redirectTo: redirectUrl);
+
+  /// Creates the owner's profile, library, and `pending` membership through the
+  /// trusted backend RPC. Must be called while signed in with Google.
   ///
-  /// Returns the [UserModel] once registration is stored with `pending`
-  /// status. The authenticated session is established by [verifyOtp] before
-  /// the RPC runs, so the RPC derives `user_id` from `auth.uid()`.
+  /// The owner's name, email and avatar are taken server-side from the Google
+  /// identity in `auth.users`; only the library name (and an optional contact
+  /// mobile) come from the client.
+  ///
+  /// Returns the resulting [UserModel] once registration is stored with
+  /// `pending` status.
   Future<UserModel> registerOwner({
     required String libraryName,
-    required String ownerFullName,
-    required String phone,
-    required String otp,
+    String mobile = '',
   }) async {
-    // 1. Verify the OTP and establish an authenticated session.
-    await _datasource.verifyOtp(phone, otp);
+    if (_datasource.currentUser == null) {
+      throw const ServerFailure(
+        'Your session expired. Please sign in with Google again.',
+      );
+    }
 
-    // 2. Trusted backend RPC creates profile + library + membership as pending.
-    //    It derives user_id from auth.uid() — client data is limited to
-    //    library_name and owner_full_name only.
-    await _datasource.registerOwner(
-      libraryName: libraryName,
-      ownerFullName: ownerFullName,
-    );
+    // Trusted backend RPC creates profile + library + membership as pending.
+    // It derives user_id, name, email and avatar from the verified Google
+    // session — client data is limited to the library name.
+    await _datasource.registerOwner(libraryName: libraryName);
 
-    // 3. Load the resulting membership to surface the approval status.
-    return getCurrentUser();
+    // Optional contact number — profile data only, never an auth factor.
+    if (mobile.trim().isNotEmpty) {
+      await _datasource.setContactMobile(mobile.trim());
+    }
+
+    final user = await getCurrentUser();
+    if (user == null) {
+      throw const ServerFailure(
+        'Registration was saved but the membership could not be loaded. '
+        'Please try signing in again.',
+      );
+    }
+    return user;
   }
 
   /// Loads the signed-in user's profile + membership from Supabase.
   ///
-  /// Enforced by RLS: the query is scoped to the authenticated user's own
-  /// row, so one owner cannot read another's membership.
-  Future<UserModel> getCurrentUser() async {
+  /// Returns null when the user is signed in but has not registered a library
+  /// yet (the app then sends them to the registration screen).
+  ///
+  /// Enforced by RLS: the query is scoped to the authenticated user's own row,
+  /// so one owner cannot read another's membership.
+  Future<UserModel?> getCurrentUser() async {
     final authUser = _datasource.currentUser;
     if (authUser == null) {
       throw const ServerFailure('No authenticated user');
@@ -71,7 +96,9 @@ class AuthRepository {
           profiles (
             id,
             full_name,
-            mobile
+            mobile,
+            email,
+            avatar_url
           ),
           libraries (
             id,
@@ -82,15 +109,18 @@ class AuthRepository {
         .maybeSingle();
 
     if (response == null) {
-      // Authenticated but no membership record — should not happen after a
-      // successful registration, but handle gracefully.
-      throw const ServerFailure('No library membership found for your account');
+      // Authenticated but no membership record yet — the owner still needs to
+      // complete registration.
+      return null;
     }
 
+    final profile = response['profiles'] as Map?;
     return UserModel.fromMap({
       'id': authUser.id,
-      'full_name': (response['profiles'] as Map?)?['full_name'] ?? '',
-      'mobile': (response['profiles'] as Map?)?['mobile'] ?? '',
+      'full_name': profile?['full_name'] ?? '',
+      'email': profile?['email'] ?? authUser.email ?? '',
+      'mobile': profile?['mobile'] ?? '',
+      'avatar_url': profile?['avatar_url'] ?? '',
       'library_id': (response['libraries'] as Map?)?['id'] ?? '',
       'library_name': (response['libraries'] as Map?)?['name'] ?? '',
       'role': response['role'] as String? ?? '',

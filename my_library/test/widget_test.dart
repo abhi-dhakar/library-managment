@@ -33,11 +33,18 @@ void main() {
       expect(Validators.mobile('+91 98765 43210'), isNull);
     });
 
-    test('otp enforces 6 digits', () {
-      expect(Validators.otp(null), isNotNull);
-      expect(Validators.otp('123'), equals('Please enter a 6-digit OTP'));
-      expect(Validators.otp('123456'), isNull);
-      expect(Validators.otp(' 123456 '), isNull);
+    test('optionalMobile accepts empty values', () {
+      expect(Validators.optionalMobile(null), isNull);
+      expect(Validators.optionalMobile(''), isNull);
+      expect(Validators.optionalMobile('   '), isNull);
+    });
+
+    test('optionalMobile validates non-empty values', () {
+      expect(
+        Validators.optionalMobile('123'),
+        equals('Please enter a valid mobile number'),
+      );
+      expect(Validators.optionalMobile('+91 98765 43210'), isNull);
     });
   });
 }

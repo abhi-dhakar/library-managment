@@ -4,9 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:my_library/core/config/app_config.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 import 'package:my_library/features/auth/presentation/approval_pending_page.dart';
+import 'package:my_library/features/auth/presentation/auth_callback_page.dart';
 import 'package:my_library/features/auth/presentation/dashboard_placeholder.dart';
 import 'package:my_library/features/auth/presentation/login_page.dart';
-import 'package:my_library/features/auth/presentation/otp_verification_page.dart';
 import 'package:my_library/features/auth/presentation/registration_page.dart';
 import 'package:my_library/features/auth/presentation/rejected_page.dart';
 import 'package:my_library/features/auth/presentation/suspended_page.dart';
@@ -14,8 +14,8 @@ import 'package:my_library/features/auth/presentation/suspended_page.dart';
 /// Route path constants.
 abstract class AppRoutes {
   static const String login = '/login';
+  static const String authCallback = '/auth-callback';
   static const String register = '/register';
-  static const String verifyOtp = '/verify-otp';
   static const String approvalPending = '/approval-pending';
   static const String rejected = '/rejected';
   static const String suspended = '/suspended';
@@ -24,12 +24,13 @@ abstract class AppRoutes {
 
 /// Provides the configured [GoRouter].
 ///
-/// Auth-aware redirects:
-/// - Unauthenticated users are routed to registration/login.
-/// - Authenticated users whose membership is `pending`/`rejected`/`suspended`
-///   are routed to the corresponding status screen and blocked from the
-///   dashboard.
-/// - Approved users reach the dashboard.
+/// Auth-aware redirects (Google OAuth only):
+/// - Signed out → login.
+/// - Signed in but membership not loaded yet → auth-callback (spinner).
+/// - Signed in with no library membership → registration (onboarding).
+/// - Membership `pending`/`rejected`/`suspended` → the matching status screen,
+///   blocked from the dashboard.
+/// - Approved → dashboard.
 ///
 /// The redirect reads the live [authProvider] value (via `ref.read`) and the
 /// router is refreshed whenever auth state changes so redirects stay in sync.
@@ -39,33 +40,47 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     debugLogDiagnostics: AppConfig.env == 'dev',
     redirect: (context, state) {
       final authState = ref.read(authProvider);
-      final loggedIn = authState.user != null;
-      final loggingIn = state.matchedLocation == AppRoutes.login;
-      final registering = state.matchedLocation == AppRoutes.register;
-      final verifying = state.matchedLocation == AppRoutes.verifyOtp;
+      final location = state.matchedLocation;
+      final onLogin = location == AppRoutes.login;
+      final onCallback = location == AppRoutes.authCallback;
+      final onRegister = location == AppRoutes.register;
 
       // Configuration must be present before any navigation.
-      if (!AppConfig.supabaseUrl.isNotEmpty ||
-          !AppConfig.supabaseAnonKey.isNotEmpty) {
+      if (AppConfig.supabaseUrl.isEmpty ||
+          AppConfig.supabaseAnonKey.isEmpty) {
+        return onLogin ? null : AppRoutes.login;
+      }
+
+      // Signed out: only the login screen (and the OAuth callback, which is
+      // transient while the session is established) are reachable.
+      if (!authState.isSignedIn) {
+        if (onLogin || onCallback) return null;
         return AppRoutes.login;
       }
 
-      // Unauthenticated users can only reach auth/registration screens.
-      if (!loggedIn) {
-        if (loggingIn || registering || verifying) return null;
-        return AppRoutes.login;
+      // Signed in, but the membership lookup has not finished yet. Keep the
+      // callback spinner up instead of bouncing between screens.
+      if (!authState.hasCheckedMembership) {
+        return onCallback ? null : AppRoutes.authCallback;
       }
 
-      final user = authState.user!;
-      final status = user.approvalStatus;
+      final user = authState.user;
 
-      // Authenticated users should not land on auth/registration screens.
-      if (loggingIn || registering || verifying) {
-        return _routeForStatus(status);
+      // Signed in with Google but no library registered yet → onboarding.
+      if (user == null) {
+        // If the membership lookup failed (e.g. offline), stay on the callback
+        // screen with a retry instead of sending a registered owner to
+        // onboarding, where they could create a duplicate library.
+        if (authState.error != null) {
+          return onCallback ? null : AppRoutes.authCallback;
+        }
+        return onRegister ? null : AppRoutes.register;
       }
 
-      // Route authenticated users based on approval status.
-      return _routeForStatus(status);
+      // Registered: route by approval status; never stay on auth screens.
+      // Returning null when already on the target avoids a redirect loop.
+      final target = _routeForStatus(user.approvalStatus);
+      return target == location ? null : target;
     },
     routes: [
       GoRoute(
@@ -74,23 +89,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const LoginPage(),
       ),
       GoRoute(
+        path: AppRoutes.authCallback,
+        name: 'auth-callback',
+        builder: (context, state) => const AuthCallbackPage(),
+      ),
+      GoRoute(
         path: AppRoutes.register,
         name: 'register',
         builder: (context, state) => const RegistrationPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.verifyOtp,
-        name: 'verify-otp',
-        builder: (context, state) {
-          final isRegistration =
-              (state.extra as Map?)?['isRegistration'] ?? false;
-          return OtpVerificationPage(
-            phone: state.uri.queryParameters['phone'] ?? '',
-            isRegistration: isRegistration,
-            libraryName: state.uri.queryParameters['library_name'] ?? '',
-            ownerName: state.uri.queryParameters['owner_name'] ?? '',
-          );
-        },
       ),
       GoRoute(
         path: AppRoutes.approvalPending,

@@ -26,9 +26,14 @@ Future<void> main() async {
 
     // Initialize the Supabase client with the public anon key only.
     // Never put a service-role / secret key here.
+    //
+    // `authCallbackUrlHostname` tells supabase_flutter that a `mylibrary://`
+    // deep link is the Google OAuth callback, so it completes the session
+    // automatically and reports it on `onAuthStateChange`.
     await sb.Supabase.initialize(
       url: AppConfig.supabaseUrl,
       anonKey: AppConfig.supabaseAnonKey,
+      authCallbackUrlHostname: AppConfig.authRedirectHost,
     );
   } on Object catch (error) {
     runApp(StartupErrorApp(error: error));
@@ -95,16 +100,46 @@ class StartupErrorApp extends StatelessWidget {
 
 /// Root widget of the application.
 ///
-/// Listens to Supabase auth state changes and refreshes GoRouter so the
-/// auth-aware redirect guard re-evaluates which screen to show on sign in /
-/// sign out / session change.
-class MyApp extends ConsumerWidget {
+/// Listens to auth state changes and refreshes GoRouter so the auth-aware
+/// redirect guard re-evaluates which screen to show (login / register /
+/// approval-pending / dashboard) whenever the Google session changes.
+///
+/// Also watches app lifecycle: when the owner returns from the browser without
+/// completing Google consent, the "signing in" spinner is dismissed.
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Refresh the router whenever Supabase auth state changes so redirects
-    // (login / approval-pending / dashboard) stay in sync with the session.
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // The OAuth callback (if any) arrives as a deep link; if the owner
+      // cancelled in the browser, drop the pending sign-in state.
+      ref.read(authProvider.notifier).onAppResumed();
+      ref.read(appRouterProvider).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Refresh the router whenever auth state changes so redirects stay in sync
+    // with the session and approval status.
     ref.listen(authProvider, (_, _) {
       ref.read(appRouterProvider).refresh();
     });

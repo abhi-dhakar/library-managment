@@ -6,8 +6,8 @@ import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// Screen shown while the owner's registration awaits Super Admin approval.
 ///
-/// The owner cannot access protected library data in this state. They may
-/// sign out and sign back in to re-check the latest approval status.
+/// The owner cannot access protected library data in this state. They may sign
+/// out and sign back in with Google to re-check the latest approval status.
 class ApprovalPendingPage extends ConsumerWidget {
   const ApprovalPendingPage({super.key});
 
@@ -60,6 +60,16 @@ class ApprovalPendingPage extends ConsumerWidget {
                   style: Theme.of(context).textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
+                if (user.email.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Signed in as ${user.email}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ],
               const SizedBox(height: 32),
               AppButton(

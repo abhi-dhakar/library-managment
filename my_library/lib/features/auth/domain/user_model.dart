@@ -8,11 +8,13 @@ class UserModel extends Equatable {
   const UserModel({
     required this.id,
     required this.fullName,
+    required this.email,
     required this.mobile,
     required this.libraryId,
     required this.libraryName,
     required this.role,
     required this.approvalStatus,
+    this.avatarUrl = '',
   });
 
   /// Supabase Auth user ID.
@@ -21,8 +23,17 @@ class UserModel extends Equatable {
   /// Owner's full name from `profiles.full_name`.
   final String fullName;
 
-  /// Verified mobile number.
+  /// Google account email, stored in `profiles.email` on registration.
+  final String email;
+
+  /// Optional contact mobile number from `profiles.mobile`.
+  ///
+  /// Google sign-in proves the email, not the phone. The number is optional
+  /// and is never used as an authentication factor.
   final String mobile;
+
+  /// Avatar URL from the Google account, if any.
+  final String avatarUrl;
 
   /// ID of the library the owner is a member of.
   final String libraryId;
@@ -53,7 +64,9 @@ class UserModel extends Equatable {
     return UserModel(
       id: map['id'] as String,
       fullName: (map['full_name'] ?? '') as String,
+      email: (map['email'] ?? '') as String,
       mobile: (map['mobile'] ?? '') as String,
+      avatarUrl: (map['avatar_url'] ?? '') as String,
       libraryId: (map['library_id'] ?? '') as String,
       libraryName: (map['library_name'] ?? '') as String,
       role: (map['role'] ?? '') as String,
@@ -65,7 +78,9 @@ class UserModel extends Equatable {
   List<Object?> get props => [
     id,
     fullName,
+    email,
     mobile,
+    avatarUrl,
     libraryId,
     libraryName,
     role,

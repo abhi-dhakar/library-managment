@@ -8,11 +8,13 @@ roadmap.
 
 ## What this app does
 
-- Lets a library owner register with library name, owner name, and mobile number.
-- Sends an OTP via SMS (Supabase Auth + configured SMS provider) and verifies it.
+- Signs a library owner in with **Google** (Supabase Auth OAuth). No OTP, no
+  passwords.
+- After the first sign-in, asks for the library name (and an optional contact
+  mobile) to complete registration.
 - Creates the owner profile, library, and a `pending` membership through a
-  trusted backend RPC (the user is derived from the verified session, never
-  trusted from the client).
+  trusted backend RPC. Owner name, email and avatar come from the verified
+  Google identity — never trusted from the client.
 - Shows an approval-pending screen until a Super Admin approves the owner.
 - Blocks protected data for pending / rejected / suspended owners (enforced by
   Row Level Security on the backend).
@@ -48,7 +50,8 @@ and defines the registration RPC.
 ## Prerequisites
 
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.13.7+)
-- A Supabase project with the SMS provider configured (for OTP delivery)
+- A Supabase project with the **Google** auth provider enabled and
+  `mylibrary://login-callback` in the allowed redirect URLs
 
 ## Setup
 
@@ -67,6 +70,7 @@ and defines the registration RPC.
    SUPABASE_URL=https://your-project-ref.supabase.co
    SUPABASE_ANON_KEY=your-project-anon-key
    APP_ENV=dev
+   AUTH_REDIRECT_URL=mylibrary://login-callback
    ```
 
    `.env` is gitignored — never commit real credentials.
@@ -75,10 +79,9 @@ and defines the registration RPC.
 
    ```bash
    # Via the Supabase CLI (recommended)
-   supabase db reset
+   supabase db push
 
-   # Or paste supabase/migrations/001_initial_schema.sql into the
-   # Supabase SQL Editor.
+   # Or paste 001, 002, then 003 into the Supabase SQL Editor, one at a time.
    ```
 
 4. **Install dependencies:**
@@ -114,8 +117,13 @@ flutter test
 
 - The Flutter app ships only the Supabase **public anon key**. No
   service-role / secret key is included.
+- Sign-in is Google OAuth only; the app never handles Google passwords or
+  tokens and never sends SMS OTPs.
 - Owner registration creates records with `pending` approval through a
-  `SECURITY DEFINER` RPC that derives `user_id` from `auth.uid()`.
+  `SECURITY DEFINER` RPC that derives `user_id`, name, email and avatar from the
+  verified session (`auth.uid()` + `auth.users`).
+- The optional contact mobile is profile data only — it is not an
+  authentication factor.
 - RLS policies scope every private table to the caller's `library_id`.
 - Approval/suspension is enforced on the backend, not by UI hiding.
 

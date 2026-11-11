@@ -24,7 +24,7 @@ The platform will allow multiple independent library owners to manage their libr
 
 1. One shared backend serves all registered libraries.
 2. Each library's business data is isolated by `library_id`.
-3. A phone number being OTP-verified does **not** automatically grant access to the platform.
+3. Signing in with a verified Google account does **not** automatically grant access to the platform.
 4. A newly registered owner must wait for Super Admin approval.
 5. Approval and suspension must be enforced by the backend, not only by hiding or showing Flutter screens.
 6. The Flutter app must never contain a Supabase service-role key or other privileged server secret.
@@ -37,7 +37,7 @@ The platform will allow multiple independent library owners to manage their libr
 
 | Phase | Project | Main outcome |
 |---|---|---|
-| 1. Foundation & Owner Onboarding | `my_library` + shared Supabase foundation | Owner registration, OTP verification, pending approval and secure app foundation |
+| 1. Foundation & Owner Onboarding | `my_library` + shared Supabase foundation | Google sign-in, owner registration, pending approval and secure app foundation |
 | 2. Student & Seat Management | `my_library` | Library setup, batches, students, seat allocation and seat matrix |
 | 3. Fee & Payment Management | `my_library` | Fee ledger, cash/UPI payment records, receipts and dues |
 | 4. Communication, Reports & Release | `my_library` | WhatsApp handoff, reports, exports, testing and release-ready Flutter app |
@@ -101,23 +101,25 @@ Keep the exact structure open to refinement, but preserve clear separation betwe
 
 ## 1.2 Owner registration
 
-Registration form:
+Sign-in: **Google OAuth through Supabase Auth** (no phone OTP, no passwords).
+The Google account supplies the verified email, name and avatar.
 
-- [ ] Library name (required).
-- [ ] Owner name (required).
-- [ ] Mobile number (required).
-- [ ] OTP verification.
-- [ ] Clear validation and retry/resend states.
+Registration form (shown after Google sign-in, when the account has no library yet):
+
+- [x] Library name (required).
+- [x] Contact mobile number (optional — profile data only, not an auth factor).
+- [x] Owner name, email and avatar taken from the verified Google identity (not typed by the user).
+- [x] Clear validation, loading and error states.
 
 Registration flow:
 
-1. Owner enters library name, owner name and mobile number.
-2. Supabase Auth sends an OTP to the mobile number using the configured SMS provider.
-3. Owner verifies the OTP.
-4. A trusted backend operation creates or completes the owner profile and library registration.
+1. Owner taps "Continue with Google"; Supabase Auth opens the Google consent screen and redirects back to the app deep link (`AUTH_REDIRECT_URL`).
+2. The app completes the session and loads the owner's membership for `auth.uid()`.
+3. With no membership yet, the owner enters the library name (and optionally a contact mobile).
+4. A trusted backend operation creates or completes the owner profile and library registration, using the verified session identity.
 5. The registration is assigned `pending` approval status.
 6. The owner is shown an approval-pending screen.
-7. The owner can sign out and sign back in to check the latest approval status.
+7. The owner can sign out and sign back in with Google to check the latest approval status.
 
 Do not trust client-supplied `user_id`, role, approval status or `library_id` when creating privileged records. Derive the authenticated user from the verified session inside a trusted backend operation.
 
@@ -154,7 +156,7 @@ Create and document the first version of:
 - [x] Row Level Security (RLS) policies.
 - [x] Secure database functions or Edge Functions for registration and approval-related operations.
 
-Implemented in `supabase/migrations/001_initial_schema.sql` (schema, RLS, `register_owner`, `set_member_approval_status`) and `supabase/migrations/002_approval_enforcement.sql` (approval-gated RLS). See `supabase/README.md` for apply and provisioning notes.
+Implemented in `supabase/migrations/001_initial_schema.sql` (schema, RLS, `register_owner`, `set_member_approval_status`), `supabase/migrations/002_approval_enforcement.sql` (approval-gated RLS) and `supabase/migrations/003_google_oauth_auth.sql` (Google identity fields `email`/`avatar_url`, optional unique contact `mobile`, and the Google-aware `register_owner`). See `supabase/README.md` for apply and provisioning notes.
 
 One-owner-many-libraries decision: not enforced — `library_members` has a unique `(library_id, user_id)` constraint but no unique constraint on `user_id` alone, so an owner may manage multiple libraries. Revisit before Phase 2 if a one-library-per-owner rule is desired.
 
@@ -162,8 +164,10 @@ Suggested conceptual fields:
 
 **`profiles`**
 - `id` — matches the Supabase Auth user ID.
-- `full_name`
-- `mobile`
+- `full_name` — from the verified Google profile.
+- `email` — verified Google email.
+- `avatar_url` — Google avatar URL.
+- `mobile` — optional contact number (not an auth factor).
 - `created_at`
 - `updated_at`
 
@@ -188,8 +192,8 @@ Use constraints to prevent duplicate or invalid owner-library relationships. Dec
 
 ## 1.5 Phase 1 acceptance criteria
 
-- [x] A new owner can register with library name, owner name and mobile number.
-- [x] OTP verification works with the configured Supabase SMS provider.
+- [x] A new owner can sign in with Google and register with a library name.
+- [x] Google OAuth sign-in works with the Supabase Auth Google provider (no OTP).
 - [x] A verified registration is stored with `pending` status.
 - [x] Pending, rejected and suspended owners cannot access protected library data.
 - [x] Approved owners can enter the application.
@@ -197,7 +201,7 @@ Use constraints to prevent duplicate or invalid owner-library relationships. Dec
 - [x] RLS prevents one owner from reading another library's private records.
 - [x] No privileged secret is included in the Flutter application.
 
-**Phase 1 deliverable:** A working Flutter foundation with secure owner onboarding and an approval-gated account experience. Complete — see `supabase/migrations/001_initial_schema.sql`, `supabase/migrations/002_approval_enforcement.sql`, `design.md`, and `my_library/README.md`.
+**Phase 1 deliverable:** A working Flutter foundation with secure owner onboarding and an approval-gated account experience. Complete — see `supabase/migrations/001_initial_schema.sql`, `002_approval_enforcement.sql`, `003_google_oauth_auth.sql`, `design.md`, and `my_library/README.md`.
 
 ---
 
@@ -788,7 +792,7 @@ Before starting a new phase, update the status above and verify the previous pha
 
 The project is considered complete when:
 
-- A library owner can register and verify their mobile number.
+- A library owner can sign in with Google and register their library.
 - You can approve or reject the registration through the Super Admin website.
 - Only approved and eligible owners can use protected features.
 - Each owner can manage their library's students, seats and batches.
