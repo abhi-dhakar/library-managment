@@ -28,7 +28,7 @@ class AuthDatasource {
   Future<void> signInWithGoogle({required String redirectTo}) async {
     try {
       await client.auth.signInWithOAuth(
-        sb.OAuthProvider.google,
+        sb.Provider.google,
         redirectTo: redirectTo,
         // The system browser (not an in-app webview) is required for Google
         // to accept the OAuth request.
@@ -53,9 +53,7 @@ class AuthDatasource {
     try {
       final result = await client.rpc(
         'register_owner',
-        params: {
-          'p_library_name': libraryName,
-        },
+        params: {'p_library_name': libraryName},
       );
       return Map<String, dynamic>.from(result as Map);
     } on sb.PostgrestException catch (e) {
