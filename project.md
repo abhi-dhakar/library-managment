@@ -766,7 +766,7 @@ Update this section as development proceeds.
 
 | Phase | Project | Status | Completion date |
 |---|---|---|---|
-| Phase 1 — Foundation & Owner Onboarding | `my_library` | Not started | — |
+| Phase 1 — Foundation & Owner Onboarding | `my_library` | In Progress | — |
 | Phase 2 — Student & Seat Management | `my_library` | Not started | — |
 | Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
 | Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
