@@ -16,6 +16,8 @@ import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
 import 'package:my_library/features/seats/presentation/seats_page.dart';
 import 'package:my_library/features/students/presentation/students_page.dart';
 
+import 'app_shell.dart';
+
 /// Route path constants.
 abstract class AppRoutes {
   static const String login = '/login';
@@ -146,35 +148,66 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'suspended',
         builder: (context, state) => const SuspendedPage(),
       ),
-      GoRoute(
-        path: AppRoutes.dashboard,
-        name: 'dashboard',
-        builder: (context, state) => const DashboardPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.libraryProfile,
-        name: 'library-profile',
-        builder: (context, state) => const LibraryProfilePage(),
-      ),
-      GoRoute(
-        path: AppRoutes.batches,
-        name: 'batches',
-        builder: (context, state) => const BatchesPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.seats,
-        name: 'seats',
-        builder: (context, state) => const SeatsPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.seatMatrix,
-        name: 'seat-matrix',
-        builder: (context, state) => const SeatMatrixPage(),
-      ),
-      GoRoute(
-        path: AppRoutes.students,
-        name: 'students',
-        builder: (context, state) => const StudentsPage(),
+      // Approved-owner area: five tabs, each with its own navigation stack.
+      // The seat matrix is nested under Seats so the Seats tab stays
+      // highlighted while it is open.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) =>
+            AppShell(navigationShell: navigationShell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.dashboard,
+                name: 'dashboard',
+                builder: (context, state) => const DashboardPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.students,
+                name: 'students',
+                builder: (context, state) => const StudentsPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.seats,
+                name: 'seats',
+                builder: (context, state) => const SeatsPage(),
+                routes: [
+                  GoRoute(
+                    path: 'matrix',
+                    name: 'seat-matrix',
+                    builder: (context, state) => const SeatMatrixPage(),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.batches,
+                name: 'batches',
+                builder: (context, state) => const BatchesPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.libraryProfile,
+                name: 'library-profile',
+                builder: (context, state) => const LibraryProfilePage(),
+              ),
+            ],
+          ),
+        ],
       ),
     ],
   );

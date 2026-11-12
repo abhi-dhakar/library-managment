@@ -80,5 +80,31 @@ class AppTheme {
       ),
       margin: const EdgeInsets.all(AppSpacing.sm),
     ),
+    // Bottom tab bar (Material 3 NavigationBar) — Plus Jakarta Sans labels,
+    // pill indicator in the brand teal container.
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      indicatorColor: AppColors.lightColorScheme.primaryContainer,
+      labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontFamily: AppTypography.bodyFamily,
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+          color: selected
+              ? AppColors.lightColorScheme.primary
+              : AppColors.lightColorScheme.onSurfaceVariant,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          color: selected
+              ? AppColors.lightColorScheme.primary
+              : AppColors.lightColorScheme.onSurfaceVariant,
+          size: 24,
+        );
+      }),
+    ),
   );
 }
