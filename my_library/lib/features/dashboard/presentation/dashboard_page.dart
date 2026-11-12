@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:my_library/app/router/app_router.dart';
+import 'package:my_library/core/utils/money_format.dart';
 import 'package:my_library/core/widgets/app_dialogs.dart';
 import 'package:my_library/core/widgets/error_state.dart';
 import 'package:my_library/core/widgets/loading_state.dart';
@@ -11,6 +12,8 @@ import 'package:my_library/features/auth/domain/auth_provider.dart';
 import 'package:my_library/features/auth/domain/library_provider.dart';
 import 'package:my_library/features/dashboard/domain/library_overview.dart';
 import 'package:my_library/features/dashboard/domain/overview_provider.dart';
+import 'package:my_library/features/fees/domain/fee_provider.dart';
+import 'package:my_library/features/fees/domain/fee_record.dart';
 import 'package:my_library/features/library_profile/domain/library_profile_provider.dart';
 import 'package:my_library/features/seats/presentation/widgets/seat_status_style.dart';
 import 'package:my_library/features/students/presentation/student_details_sheet.dart';
@@ -41,6 +44,7 @@ class DashboardPage extends ConsumerWidget {
   }
 
   void _refresh(WidgetRef ref) {
+    ref.invalidate(feeOverviewProvider);
     ref.read(libraryOverviewProvider.notifier).load();
     ref.read(libraryProfileProvider.notifier).load();
   }
@@ -87,7 +91,7 @@ class DashboardPage extends ConsumerWidget {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => ref.read(libraryOverviewProvider.notifier).load(),
+          onRefresh: () async => _refresh(ref),
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -104,6 +108,8 @@ class DashboardPage extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               _OverviewSection(state: overviewState),
+              const SizedBox(height: 16),
+              _FeeDashboardCards(state: ref.watch(feeOverviewProvider)),
               const SizedBox(height: 16),
               Text('Quick actions', style: theme.textTheme.headlineSmall),
               const SizedBox(height: 8),
@@ -130,6 +136,11 @@ class DashboardPage extends ConsumerWidget {
                     icon: Icons.schedule_rounded,
                     label: 'Batches',
                     onTap: () => context.push(AppRoutes.batches),
+                  ),
+                  _QuickAction(
+                    icon: Icons.currency_rupee_rounded,
+                    label: 'Fees & payments',
+                    onTap: () => context.push(AppRoutes.fees),
                   ),
                   _QuickAction(
                     icon: Icons.storefront_rounded,
@@ -169,6 +180,36 @@ class DashboardPage extends ConsumerWidget {
     ];
     return parts.isEmpty ? 'Study library' : parts.join('  •  ');
   }
+}
+
+/// Fee collections and dues are kept separate from the library overview RPC.
+class _FeeDashboardCards extends StatelessWidget {
+  const _FeeDashboardCards({required this.state});
+  final AsyncValue<FeeOverview> state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('Fee summary', style: theme.textTheme.headlineSmall),
+      const SizedBox(height: 8),
+      state.when(
+        loading: () => const LinearProgressIndicator(),
+        error: (_, _) => const Text('Fee summary is unavailable right now.'),
+        data: (fees) => Wrap(spacing: 10, runSpacing: 10, children: [
+          _feeStat(context, 'Today collected', fees.today, Icons.today),
+          _feeStat(context, 'This month', fees.month, Icons.calendar_month),
+          _feeStat(context, 'Pending dues', fees.pending, Icons.pending_actions, theme.colorScheme.error),
+          SizedBox(width: (MediaQuery.sizeOf(context).width - 42) / 2,
+            child: StatCard(label: 'Students with dues', value: '${fees.studentsPending}', icon: Icons.people_alt_rounded)),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _feeStat(BuildContext context, String label, double value, IconData icon, [Color? color]) =>
+      SizedBox(width: (MediaQuery.sizeOf(context).width - 42) / 2,
+        child: StatCard(label: label, value: MoneyFormat.amount(value), icon: icon, color: color));
 }
 
 /// Seat and student counts, or the loading/error state of the overview call.

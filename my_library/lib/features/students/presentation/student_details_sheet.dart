@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:my_library/core/widgets/app_bottom_sheet.dart';
@@ -212,6 +213,18 @@ class _StudentDetailsSheetState extends ConsumerState<StudentDetailsSheet> {
               icon: Icons.event_repeat_rounded,
               label: 'Billing',
               value: student.dueDayLabel,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () {
+                  final router = GoRouter.of(context);
+                  Navigator.of(context).pop();
+                  router.go('/fees', extra: student.id);
+                },
+                icon: const Icon(Icons.receipt_long_rounded),
+                label: const Text('View fee history and dues'),
+              ),
             ),
           ],
         ),

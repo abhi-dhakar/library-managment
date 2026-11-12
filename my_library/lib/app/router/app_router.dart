@@ -11,6 +11,7 @@ import 'package:my_library/features/auth/presentation/rejected_page.dart';
 import 'package:my_library/features/auth/presentation/suspended_page.dart';
 import 'package:my_library/features/batches/presentation/batches_page.dart';
 import 'package:my_library/features/dashboard/presentation/dashboard_page.dart';
+import 'package:my_library/features/fees/presentation/fees_page.dart';
 import 'package:my_library/features/library_profile/presentation/library_profile_page.dart';
 import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
 import 'package:my_library/features/seats/presentation/seats_page.dart';
@@ -28,12 +29,13 @@ abstract class AppRoutes {
   static const String suspended = '/suspended';
   static const String dashboard = '/dashboard';
 
-  // Phase 2 screens (protected: an approved membership is required).
+  // Protected owner screens (an approved membership is required).
   static const String libraryProfile = '/library';
   static const String batches = '/batches';
   static const String seats = '/seats';
   static const String seatMatrix = '/seats/matrix';
   static const String students = '/students';
+  static const String fees = '/fees';
 }
 
 /// Screens that only exist while the account is not yet approved (or not
@@ -148,7 +150,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'suspended',
         builder: (context, state) => const SuspendedPage(),
       ),
-      // Approved-owner area: five tabs, each with its own navigation stack.
+      // Approved-owner area: each tab has its own navigation stack.
       // The seat matrix is nested under Seats so the Seats tab stays
       // highlighted while it is open.
       StatefulShellRoute.indexedStack(
@@ -195,6 +197,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.batches,
                 name: 'batches',
                 builder: (context, state) => const BatchesPage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.fees,
+                name: 'fees',
+                builder: (context, state) => FeesPage(
+                  initialStudentId: state.extra as String?,
+                ),
               ),
             ],
           ),

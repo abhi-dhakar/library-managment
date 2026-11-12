@@ -1,4 +1,4 @@
-# Supabase backend — Phase 1 (onboarding) + Phase 2 (library, batches, seats)
+# Supabase backend — Phases 1–3 (onboarding, library, seats, fees)
 
 This folder contains the database migrations for the shared Supabase backend
 used by the Flutter owner app (`my_library`) and (later) the Next.js Super
@@ -19,6 +19,7 @@ SQL Editor in the Supabase Dashboard):
 | `006_phase2_batches.sql` | Phase 2.2: `batches` table, RLS, non-overlapping active batches, and no deletion of a batch that is in use. |
 | `007_phase2_seats_and_allocations.sql` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations` tables, RLS, no-double-booking indexes, and the `allocate_seat` / `transfer_seat` / `release_seat` / `generate_seats` / `seat_matrix` RPCs. |
 | `008_phase2_students_and_dashboard.sql` | Phase 2.5/2.6: student departure bookkeeping (`deactivated_at`, `deactivation_reason` + the trigger that keeps them in sync with `status`), and the `deactivate_student` / `activate_student` / `transfer_student_batch` / `library_overview` RPCs. |
+| `009_phase3_fees_and_payments.sql` | Phase 3: numeric `fee_records` and append-only `payments`, approved-member RLS reads, validated trusted write RPCs, student fee ledger and fee dashboard summary. |
 
 ### Apply via Supabase CLI
 
@@ -36,7 +37,7 @@ supabase db push
 ### Apply via SQL Editor
 
 Open the Supabase Dashboard → SQL Editor and paste each migration file in
-order (`001` … `008`), running them one at a time.
+order (`001` … `009`), running them one at a time.
 
 ## Google OAuth provider setup
 
@@ -135,6 +136,18 @@ Phase 2 functions:
 - `allocate_seat_internal(...)` — shared implementation for allocate and
   transfer; `REVOKE`d from `anon`, `authenticated` and `public` so it can only
   run through those RPCs.
+- `create_fee_record(...)` / `update_fee_record(...)` — validate the student and
+  library, fee type/cycle/amount, and prevent editing a fee below recorded
+  payments.
+- `record_payment(...)` — locks the fee row, validates all supplied IDs and
+  the method, and rejects overpayment atomically. Payments are not editable or
+  deletable.
+- `student_fee_ledger(...)` — returns each fee, its payment history, paid and
+  remaining totals, and the derived Paid / Partially Paid / Pending status;
+  accepts optional billing-month and year filters.
+- `fee_overview(p_library_id)` — today's and this month's collections, total
+  outstanding balances, number of students with dues, and cash/online monthly
+  collections.
 
 ## Row Level Security (RLS)
 
@@ -152,6 +165,11 @@ RLS is enabled on all private tables. Policies:
   approved `owner`/`staff` member of that library. `seat_allocations` has **no
   write policy at all** — allocation, transfer and release only happen through
   the RPCs above.
+- `fee_records` and `payments` are readable only by approved members of the
+  same library. Direct client writes are not permitted; trusted RPCs perform
+  writes after validating library/student/fee ownership. Payment rows are
+  append-only; fee records can be edited only when the new total does not fall
+  below payments already received.
 - Seats and students are never deleted by a client (they are disabled or
   deactivated), and a batch in use cannot be deleted, so allocation history
   stays meaningful.
@@ -181,10 +199,11 @@ batch overlap rejection, seat capacity, bulk generation, double-booking
 prevention, transfer/release history, the `seat_matrix` payload, the whole
 student lifecycle (every 2.5 field, edit, batch transfer with both of its
 conflict rules, deactivation with its seat release and preserved history,
-reactivation, and the status/bookkeeping trigger) and the `library_overview`
-counts.
+reactivation, and the status/bookkeeping trigger), the `library_overview`
+counts, and Phase 3 fee/payment validation, settlement, ledger, isolation and
+summary checks.
 
-Seven suites, 118 checks:
+Eight suites, 135 checks:
 
 | Suite | Covers |
 |-------|--------|
@@ -195,6 +214,7 @@ Seven suites, 118 checks:
 | `test_students_and_allocations` | allocation rules, double booking, transfer, release |
 | `test_cross_library_isolation` | one library cannot read or write another's rows |
 | `test_student_lifecycle` | Phase 2.5 fields and operations, and the 2.6 overview counts |
+| `test_fees_and_payments` | fee creation/edit safety, partial and full payments, ledger status/history/filtering, append-only writes, cross-library isolation and fee dashboard |
 
 All statements run as the `authenticated` role (never as the table owner), so
 RLS is genuinely enforced.

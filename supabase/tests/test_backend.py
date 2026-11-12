@@ -1,4 +1,4 @@
-"""Backend tests for the shared Supabase schema (Phase 1 + Phase 2).
+"""Backend tests for the shared Supabase schema (Phases 1–3).
 
 These tests run the real migrations against a disposable PostgreSQL server and
 exercise the parts of the product that must not be wrong: Row Level Security
@@ -1275,6 +1275,61 @@ def test_student_lifecycle(f: Fixture) -> None:
     )
 
 
+def test_fees_and_payments(f: Fixture) -> None:
+    """Phase 3: fee records, partial payments, isolation and dashboard totals."""
+    student_id = rows(
+        f.a,
+        "insert into public.students (library_id, full_name, mobile) values (%s, 'Fee Test Student', '98765000991') returning id",
+        (f.library_a,),
+    )[0][0]
+    record = rpc(
+        f.a,
+        "select public.create_fee_record(%s,%s,'Monthly',11,2026,1000.00,%s,'November dues')",
+        (f.library_a, student_id, dt.date(2026, 11, 1)),
+    )["id"]
+    check("fee record created with numeric amount", rows(f.a, "select amount from public.fee_records where id=%s", (record,))[0][0] == 1000)
+    initial = rpc(f.a, "select public.student_fee_ledger(%s,%s,null,null)", (f.library_a, student_id))[0]
+    check("unpaid fee starts pending", initial["status"] == "Pending" and float(initial["remaining"]) == 1000)
+
+    rpc(f.a, "select public.record_payment(%s,%s,%s,300.00,'Cash',%s,'part payment')",
+        (f.library_a, student_id, record, dt.date.today()))
+    rpc(f.a, "select public.record_payment(%s,%s,%s,200.00,'UPI',%s,'second payment')",
+        (f.library_a, student_id, record, dt.date.today()))
+    ledger = rpc(f.a, "select public.student_fee_ledger(%s,%s,null,null)", (f.library_a, student_id))
+    row = ledger[0]
+    check("ledger reports total, paid and remaining", float(row["amount"]) == 1000 and float(row["paid"]) == 500 and float(row["remaining"]) == 500)
+    check("ledger reports partial status and payment history", row["status"] == "Partially Paid" and len(row["payments"]) == 2)
+
+    expect_error("overpayment is rejected", lambda: rpc(
+        f.a, "select public.record_payment(%s,%s,%s,501.00,'Bank',current_date,'')",
+        (f.library_a, student_id, record)), "exceeds the remaining")
+    expect_error("fee cannot be edited below payments already received", lambda: rpc(
+        f.a, "select public.update_fee_record(%s,'Monthly',11,2026,499.00,current_date,'')",
+        (record,)), "less than payments")
+    rpc(f.a, "select public.update_fee_record(%s,'Monthly',11,2026,1200.00,current_date,'adjusted')", (record,))
+    pending = rpc(f.a, "select public.fee_overview(%s)", (f.library_a,))
+    check("fee dashboard counts partial balances and students with dues", float(pending["total_pending"]) == 700 and pending["students_pending"] == 1)
+    rpc(f.a, "select public.record_payment(%s,%s,%s,700.00,'Bank',current_date,'balance')",
+        (f.library_a, student_id, record))
+    final_row = rpc(f.a, "select public.student_fee_ledger(%s,%s,11,2026)", (f.library_a, student_id))[0]
+    check("fully paid status after multiple methods", final_row["status"] == "Paid" and float(final_row["remaining"]) == 0)
+    check("billing cycle filter returns matching fee", len(rpc(f.a, "select public.student_fee_ledger(%s,%s,10,2026)", (f.library_a, student_id))) == 0)
+
+    expect_no_rows_changed("payment rows are append-only", lambda: f.a.execute("delete from public.payments where fee_record_id=%s", (record,)))
+    expect_error("fee writes require RPC", lambda: f.a.execute("insert into public.fee_records(library_id,student_id,fee_type,billing_month,billing_year,amount) values (%s,%s,'Other',11,2026,1)", (f.library_a,student_id)), "row-level security")
+    expect_error("payment writes require RPC", lambda: f.a.execute("insert into public.payments(library_id,student_id,fee_record_id,amount,payment_method) values (%s,%s,%s,1,'Cash')", (f.library_a,student_id,record)), "row-level security")
+    expect_error("another library cannot charge this student", lambda: rpc(
+        f.b, "select public.create_fee_record(%s,%s,'Other',11,2026,10,current_date,'')",
+        (f.library_b, student_id)), "does not belong")
+    expect_error("another library cannot view the fee ledger", lambda: rpc(
+        f.b, "select public.student_fee_ledger(%s,%s,null,null)", (f.library_a, student_id)), "permission")
+    dashboard = rpc(f.a, "select public.fee_overview(%s)", (f.library_a,))
+    check("fee dashboard includes collection, pending and method totals", all(k in dashboard for k in
+        ("today_collection", "month_collection", "total_pending", "students_pending", "cash_collection", "online_collection")))
+    check("fee dashboard pending total is zero after settlement", float(dashboard["total_pending"]) == 0)
+    check("fee dashboard collection and cash/online totals reconcile", float(dashboard["today_collection"]) == 1200 and float(dashboard["month_collection"]) == 1200 and float(dashboard["cash_collection"]) == 300 and float(dashboard["online_collection"]) == 900)
+
+
 def main() -> int:
     uri = start_postgres()
     prepare_database(uri)
@@ -1290,6 +1345,7 @@ def main() -> int:
         test_students_and_allocations,
         test_cross_library_isolation,
         test_student_lifecycle,
+        test_fees_and_payments,
     ):
         test(fixture)
         print(f"PASS {test.__name__}")

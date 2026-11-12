@@ -36,7 +36,11 @@ get wrong:
   ways, and `activate_student` brings them back;
 - `library_overview` (Phase 2.6): seat counts, unique student counts,
   per-batch allocation and student counts, and the same authorisation as every
-  other read (another library's owner and a `viewer` get nothing extra).
+  other read (another library's owner and a `viewer` get nothing extra);
+- fees and payments (Phase 3): numeric fee records, fee editing cannot undercut
+  prior payments, cash/UPI/bank partial payments and settlement, overpayment
+  rejection, ledger history/status/month filtering, append-only payment rows,
+  RPC-only writes, cross-library ownership checks and fee dashboard summary.
 
 Every statement runs as the `authenticated` role — never as the table owner —
 so Row Level Security is actually enforced, exactly as it is for the Flutter
@@ -53,7 +57,7 @@ python3 -m venv .venv
 Expected output:
 
 ```
-Applied 8 migrations: 001_initial_schema.sql, … , 008_phase2_students_and_dashboard.sql
+Applied 9 migrations: 001_initial_schema.sql, … , 009_phase3_fees_and_payments.sql
 PASS test_approval_gating
 PASS test_library_profile
 PASS test_batches
@@ -61,8 +65,9 @@ PASS test_seats
 PASS test_students_and_allocations
 PASS test_cross_library_isolation
 PASS test_student_lifecycle
+PASS test_fees_and_payments
 
-118 checks passed.
+135 checks passed.
 ```
 
 The exit code is non-zero on the first failed check.
