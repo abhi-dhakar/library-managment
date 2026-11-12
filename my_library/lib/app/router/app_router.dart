@@ -14,6 +14,7 @@ import 'package:my_library/features/dashboard/presentation/dashboard_page.dart';
 import 'package:my_library/features/library_profile/presentation/library_profile_page.dart';
 import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
 import 'package:my_library/features/seats/presentation/seats_page.dart';
+import 'package:my_library/features/students/presentation/students_page.dart';
 
 /// Route path constants.
 abstract class AppRoutes {
@@ -30,6 +31,7 @@ abstract class AppRoutes {
   static const String batches = '/batches';
   static const String seats = '/seats';
   static const String seatMatrix = '/seats/matrix';
+  static const String students = '/students';
 }
 
 /// Screens that only exist while the account is not yet approved (or not
@@ -101,7 +103,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Registered: route by approval status.
       //
       // An approved owner may navigate to any protected screen (dashboard,
-      // seats, seat matrix, batches, library profile), so only the
+      // seats, seat matrix, batches, students, library profile), so only the
       // auth/status screens redirect them back to the dashboard. Pending,
       // rejected and suspended owners are pinned to their status screen, which
       // is what makes the UI agree with the backend blocking their data.
@@ -168,6 +170,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.seatMatrix,
         name: 'seat-matrix',
         builder: (context, state) => const SeatMatrixPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.students,
+        name: 'students',
+        builder: (context, state) => const StudentsPage(),
       ),
     ],
   );

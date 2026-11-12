@@ -9,16 +9,22 @@ import 'package:my_library/core/widgets/loading_state.dart';
 import 'package:my_library/core/widgets/stat_card.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 import 'package:my_library/features/auth/domain/library_provider.dart';
-import 'package:my_library/features/batches/domain/batch_model.dart';
-import 'package:my_library/features/batches/domain/batch_provider.dart';
+import 'package:my_library/features/dashboard/domain/library_overview.dart';
+import 'package:my_library/features/dashboard/domain/overview_provider.dart';
 import 'package:my_library/features/library_profile/domain/library_profile_provider.dart';
-import 'package:my_library/features/seats/domain/seat_providers.dart';
 import 'package:my_library/features/seats/presentation/widgets/seat_status_style.dart';
+import 'package:my_library/features/students/presentation/student_details_sheet.dart';
 
-/// Owner dashboard (Phase 2): library identity, seat occupancy and quick links
-/// to the seat matrix, seat list, batches and the library profile.
+/// Owner dashboard (Phase 2.6): library identity, seat occupancy, student
+/// counts and per-batch counts — all from the single `library_overview()` RPC,
+/// plus quick links to the students, seat matrix, seats, batches and profile.
 ///
-/// Student and fee summaries arrive with Phase 2.5 / Phase 3.
+/// Count semantics (stated on the screen, and in the migration):
+///  * seats are counted per physical seat;
+///  * students are counted as **unique student records** by status;
+///  * a batch reports both active allocations (student+seat+batch pairs, so a
+///    student in two batches counts twice) and assigned students (unique
+///    active students whose home batch is that one).
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
 
@@ -34,6 +40,11 @@ class DashboardPage extends ConsumerWidget {
     await ref.read(authProvider.notifier).signOut();
   }
 
+  void _refresh(WidgetRef ref) {
+    ref.read(libraryOverviewProvider.notifier).load();
+    ref.read(libraryProfileProvider.notifier).load();
+  }
+
   String _greeting(DateTime now) {
     if (now.hour < 12) return 'Good morning';
     if (now.hour < 17) return 'Good afternoon';
@@ -45,8 +56,8 @@ class DashboardPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final member = ref.watch(currentMemberProvider);
     final profile = ref.watch(libraryProfileProvider).profile;
-    final matrixState = ref.watch(seatMatrixProvider);
-    final batchesState = ref.watch(batchesProvider);
+    final overviewState = ref.watch(libraryOverviewProvider);
+    final overview = overviewState.overview;
 
     final libraryName = profile?.name.isNotEmpty == true
         ? profile!.name
@@ -63,11 +74,9 @@ class DashboardPage extends ConsumerWidget {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () {
-              ref.read(seatMatrixProvider.notifier).load();
-              ref.read(batchesProvider.notifier).load();
-              ref.read(libraryProfileProvider.notifier).load();
-            },
+            onPressed: overviewState.isLoading
+                ? null
+                : () => _refresh(ref),
           ),
           IconButton(
             tooltip: 'Sign out',
@@ -77,90 +86,77 @@ class DashboardPage extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              '${_greeting(DateTime.now())}, $firstName',
-              style: theme.textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _librarySubtitle(profile?.address ?? '', profile?.hoursLabel),
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+        child: RefreshIndicator(
+          onRefresh: () => ref.read(libraryOverviewProvider.notifier).load(),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                '${_greeting(DateTime.now())}, $firstName',
+                style: theme.textTheme.headlineMedium,
               ),
-            ),
-            const SizedBox(height: 16),
-            Text('Seats today', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            _SeatSummarySection(state: matrixState),
-            const SizedBox(height: 16),
-            Text('Quick actions', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _QuickAction(
-                  icon: Icons.grid_view_rounded,
-                  label: 'Seat matrix',
-                  onTap: () => context.push(AppRoutes.seatMatrix),
-                ),
-                _QuickAction(
-                  icon: Icons.chair_alt_rounded,
-                  label: 'Seats',
-                  onTap: () => context.push(AppRoutes.seats),
-                ),
-                _QuickAction(
-                  icon: Icons.schedule_rounded,
-                  label: 'Batches',
-                  onTap: () => context.push(AppRoutes.batches),
-                ),
-                _QuickAction(
-                  icon: Icons.storefront_rounded,
-                  label: 'Library profile',
-                  onTap: () => context.push(AppRoutes.libraryProfile),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text('Batches', style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            _BatchOverview(
-              batches: batchesState.items,
-              isLoading: batchesState.isLoading && !batchesState.hasLoaded,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      size: 18,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Students and fees arrive in Phase 2.5 and Phase 3. '
-                        'You can already add a student from the seat '
-                        'allocation sheet.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 4),
+              Text(
+                _librarySubtitle(profile?.address ?? '', profile?.hoursLabel),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
-            const SizedBox(height: 24),
-          ],
+              const SizedBox(height: 16),
+              _OverviewSection(state: overviewState),
+              const SizedBox(height: 16),
+              Text('Quick actions', style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _QuickAction(
+                    icon: Icons.people_alt_rounded,
+                    label: 'Students',
+                    onTap: () => context.push(AppRoutes.students),
+                  ),
+                  _QuickAction(
+                    icon: Icons.grid_view_rounded,
+                    label: 'Seat matrix',
+                    onTap: () => context.push(AppRoutes.seatMatrix),
+                  ),
+                  _QuickAction(
+                    icon: Icons.chair_alt_rounded,
+                    label: 'Seats',
+                    onTap: () => context.push(AppRoutes.seats),
+                  ),
+                  _QuickAction(
+                    icon: Icons.schedule_rounded,
+                    label: 'Batches',
+                    onTap: () => context.push(AppRoutes.batches),
+                  ),
+                  _QuickAction(
+                    icon: Icons.storefront_rounded,
+                    label: 'Library profile',
+                    onTap: () => context.push(AppRoutes.libraryProfile),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text('Batches', style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              _BatchOverview(
+                batches: overview.batches,
+                isLoading: overviewState.isLoading && !overviewState.hasLoaded,
+              ),
+              const SizedBox(height: 16),
+              Text('Recently added', style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              _RecentStudents(students: overview.recentStudents),
+              const SizedBox(height: 12),
+              _CountSemanticsNote(
+                activeAllocations: overview.activeAllocations,
+                activeStudents: overview.students.active,
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
         ),
       ),
     );
@@ -175,11 +171,11 @@ class DashboardPage extends ConsumerWidget {
   }
 }
 
-/// Seat counts, or the loading/error state of the matrix call.
-class _SeatSummarySection extends ConsumerWidget {
-  const _SeatSummarySection({required this.state});
+/// Seat and student counts, or the loading/error state of the overview call.
+class _OverviewSection extends ConsumerWidget {
+  const _OverviewSection({required this.state});
 
-  final SeatMatrixState state;
+  final OverviewState state;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -187,28 +183,32 @@ class _SeatSummarySection extends ConsumerWidget {
 
     if (state.isLoading && !state.hasLoaded) {
       return const SizedBox(
-        height: 120,
-        child: LoadingState(message: 'Loading seats…'),
+        height: 200,
+        child: LoadingState(message: 'Loading your library…'),
       );
     }
-    if (state.error != null && state.seats.isEmpty) {
+    if (state.error != null && !state.hasLoaded) {
       return ErrorState(
         message: state.error!.userMessage,
-        onRetry: () => ref.read(seatMatrixProvider.notifier).load(),
+        onRetry: () => ref.read(libraryOverviewProvider.notifier).load(),
       );
     }
 
-    final summary = state.summary;
+    final overview = state.overview;
+    final seats = overview.seats;
+    final students = overview.students;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text('Seats today', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: StatCard(
                 label: 'Total seats',
-                value: '${summary.totalSeats}',
+                value: '${seats.total}',
                 icon: Icons.chair_alt_rounded,
               ),
             ),
@@ -216,7 +216,7 @@ class _SeatSummarySection extends ConsumerWidget {
             Expanded(
               child: StatCard(
                 label: 'Occupied',
-                value: '${summary.occupiedSeats}',
+                value: '${seats.occupied}',
                 icon: SeatStatusStyle.occupied.icon,
                 color: SeatStatusStyle.occupied.color,
               ),
@@ -229,7 +229,7 @@ class _SeatSummarySection extends ConsumerWidget {
             Expanded(
               child: StatCard(
                 label: 'Available',
-                value: '${summary.availableSeats}',
+                value: '${seats.available}',
                 icon: SeatStatusStyle.available.icon,
                 color: SeatStatusStyle.available.color,
               ),
@@ -238,7 +238,7 @@ class _SeatSummarySection extends ConsumerWidget {
             Expanded(
               child: StatCard(
                 label: 'Disabled',
-                value: '${summary.disabledSeats}',
+                value: '${seats.disabled}',
                 icon: SeatStatusStyle.disabled.icon,
                 color: SeatStatusStyle.disabled.color,
               ),
@@ -249,30 +249,70 @@ class _SeatSummarySection extends ConsumerWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
-            value: summary.activeSeats == 0
-                ? 0
-                : summary.occupiedSeats / summary.activeSeats,
+            value: seats.occupancyRatio,
             minHeight: 8,
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          '${summary.occupancyPercent}% of enabled seats occupied  •  '
-          '${summary.activeAllocations} active allocation(s)',
+          '${seats.occupancyPercent}% of enabled seats occupied',
           style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
+        ),
+        const SizedBox(height: 16),
+        Text('Students', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: StatCard(
+                label: 'Active students',
+                value: '${students.active}',
+                icon: Icons.person_rounded,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatCard(
+                label: 'Inactive students',
+                value: '${students.inactive}',
+                icon: Icons.person_off_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: StatCard(
+                label: 'Seats in use',
+                value: '${overview.activeAllocations}',
+                icon: Icons.event_seat_rounded,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: StatCard(
+                label: 'Total students',
+                value: '${students.total}',
+                icon: Icons.groups_rounded,
+              ),
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-/// Batch names and timings at a glance.
+/// Batch names, timings and their two counts.
 class _BatchOverview extends StatelessWidget {
   const _BatchOverview({required this.batches, required this.isLoading});
 
-  final List<BatchModel> batches;
+  final List<BatchCounts> batches;
   final bool isLoading;
 
   @override
@@ -302,11 +342,72 @@ class _BatchOverview extends StatelessWidget {
           child: ListTile(
             dense: true,
             title: Text(batch.name),
-            subtitle: Text('${batch.timeRangeLabel}  •  ${batch.durationLabel}'),
+            subtitle: Text(
+              '${batch.timeRangeLabel}  •  ${batch.capacityLabel}',
+            ),
+            trailing: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${batch.activeAllocations}',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                Text(
+                  'seats in use',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+/// The last five students added, tappable to open the profile.
+class _RecentStudents extends StatelessWidget {
+  const _RecentStudents({required this.students});
+
+  final List<RecentStudent> students;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    if (students.isEmpty) {
+      return Text(
+        'No students yet. Add your first one from the Students screen.',
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+
+    return Column(
+      children: students.map((student) {
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            dense: true,
+            onTap: () => StudentDetailsSheet.show(context, student.id),
+            leading: Icon(
+              student.isActive
+                  ? Icons.person_rounded
+                  : Icons.person_off_rounded,
+              color: theme.colorScheme.primary,
+            ),
+            title: Text(student.fullName),
+            subtitle: Text(student.mobile),
             trailing: Text(
-              batch.isActive ? 'Active' : 'Inactive',
+              student.isActive ? 'Active' : 'Inactive',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: batch.isActive
+                color: student.isActive
                     ? theme.colorScheme.primary
                     : theme.colorScheme.onSurfaceVariant,
               ),
@@ -314,6 +415,59 @@ class _BatchOverview extends StatelessWidget {
           ),
         );
       }).toList(),
+    );
+  }
+}
+
+/// States the counting rules on the screen, so the owner is never left
+/// guessing whether "20 students" means people or seats (project.md 2.6).
+class _CountSemanticsNote extends StatelessWidget {
+  const _CountSemanticsNote({
+    required this.activeAllocations,
+    required this.activeStudents,
+  });
+
+  final int activeAllocations;
+  final int activeStudents;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final differs = activeAllocations != activeStudents;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 18,
+              color: theme.colorScheme.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                differs
+                    ? 'How these counts work: students are counted once each, '
+                          'while a seat in use is counted per batch. '
+                          '$activeStudents active student(s) currently hold '
+                          '$activeAllocations seat(s), because a student can '
+                          'sit in more than one batch.'
+                    : 'How these counts work: students are counted once each, '
+                          'while seats in use are counted per batch. Today the '
+                          'two are the same, so every active student holds '
+                          'exactly one seat.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

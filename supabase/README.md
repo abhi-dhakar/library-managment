@@ -18,6 +18,7 @@ SQL Editor in the Supabase Dashboard):
 | `005_phase2_library_profile.sql` | Phase 2.1: library profile columns (address, contact, operating hours, seat capacity, fee defaults) + constraints, `set_updated_at()`, the `library_write_access()` / `is_library_owner()` / `assert_library_write_access()` helpers, and the approved-staff UPDATE policy on `libraries`. |
 | `006_phase2_batches.sql` | Phase 2.2: `batches` table, RLS, non-overlapping active batches, and no deletion of a batch that is in use. |
 | `007_phase2_seats_and_allocations.sql` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations` tables, RLS, no-double-booking indexes, and the `allocate_seat` / `transfer_seat` / `release_seat` / `generate_seats` / `seat_matrix` RPCs. |
+| `008_phase2_students_and_dashboard.sql` | Phase 2.5/2.6: student departure bookkeeping (`deactivated_at`, `deactivation_reason` + the trigger that keeps them in sync with `status`), and the `deactivate_student` / `activate_student` / `transfer_student_batch` / `library_overview` RPCs. |
 
 ### Apply via Supabase CLI
 
@@ -35,7 +36,7 @@ supabase db push
 ### Apply via SQL Editor
 
 Open the Supabase Dashboard → SQL Editor and paste each migration file in
-order (`001` … `007`), running them one at a time.
+order (`001` … `008`), running them one at a time.
 
 ## Google OAuth provider setup
 
@@ -112,6 +113,25 @@ Phase 2 functions:
 - `library_write_access(p_library_id)` / `is_library_owner(p_library_id)` —
   approved-member helpers used by the RLS write policies; `viewer` members can
   read but never write.
+- `deactivate_student(p_student_id, p_release_seats, p_reason)` — Phase 2.5.
+  Soft-deletes a student: sets `status = 'inactive'`, stores the reason, and
+  (by default) releases every active seat in the same transaction by stamping
+  the allocation rows. Returns how many allocations were released. **There is
+  no hard delete for a student**, so the seat history and the Phase 3 fee
+  ledger survive a departure.
+- `activate_student(p_student_id)` — brings a student back and clears the
+  departure bookkeeping. The student then needs a seat again.
+- `transfer_student_batch(p_allocation_id, p_new_batch_id, p_new_seat_id)` —
+  Phase 2.5. Moves a student to another batch and seat atomically (release +
+  allocate), re-validating that the seat, the student and the batch belong to
+  the caller's library and that the target is free. Refuses the same
+  batch-and-seat combination and a target batch the student already sits in.
+- `library_overview(p_library_id)` — Phase 2.6. One call for the dashboard:
+  seat counts (total/active/disabled/occupied/available), student counts
+  (total/active/inactive as **unique student records**), the active allocation
+  count, per-batch `active_allocations` *and* `assigned_students`, and the last
+  five students added. Refuses callers who are not an approved member of that
+  library.
 - `allocate_seat_internal(...)` — shared implementation for allocate and
   transfer; `REVOKE`d from `anon`, `authenticated` and `public` so it can only
   run through those RPCs.
@@ -158,7 +178,23 @@ Do not store passwords, OAuth tokens, or any other secret in `admin_users` or an
 disposable PostgreSQL server and asserts the behaviour that must not be wrong:
 approval gating, cross-library isolation, the `viewer` role being read-only,
 batch overlap rejection, seat capacity, bulk generation, double-booking
-prevention, transfer/release history, and the `seat_matrix` payload.
+prevention, transfer/release history, the `seat_matrix` payload, the whole
+student lifecycle (every 2.5 field, edit, batch transfer with both of its
+conflict rules, deactivation with its seat release and preserved history,
+reactivation, and the status/bookkeeping trigger) and the `library_overview`
+counts.
+
+Seven suites, 118 checks:
+
+| Suite | Covers |
+|-------|--------|
+| `test_approval_gating` | pending/rejected/suspended members cannot read library data |
+| `test_library_profile` | profile fields, capacity, write access by role |
+| `test_batches` | CRUD, overlap rejection, no deletion while in use |
+| `test_seats` | CRUD, bulk generation, capacity limits, enable/disable |
+| `test_students_and_allocations` | allocation rules, double booking, transfer, release |
+| `test_cross_library_isolation` | one library cannot read or write another's rows |
+| `test_student_lifecycle` | Phase 2.5 fields and operations, and the 2.6 overview counts |
 
 All statements run as the `authenticated` role (never as the table owner), so
 RLS is genuinely enforced.
