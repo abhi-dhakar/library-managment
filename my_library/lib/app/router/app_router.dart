@@ -13,6 +13,8 @@ import 'package:my_library/features/batches/presentation/batches_page.dart';
 import 'package:my_library/features/dashboard/presentation/dashboard_page.dart';
 import 'package:my_library/features/fees/presentation/fees_page.dart';
 import 'package:my_library/features/library_profile/presentation/library_profile_page.dart';
+import 'package:my_library/features/messaging/presentation/messaging_page.dart';
+import 'package:my_library/features/reports/presentation/reports_page.dart';
 import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
 import 'package:my_library/features/seats/presentation/seats_page.dart';
 import 'package:my_library/features/settings/presentation/settings_page.dart';
@@ -30,6 +32,8 @@ abstract class AppRoutes {
   static const String suspended = '/suspended';
   static const String dashboard = '/dashboard';
   static const String settings = '/settings';
+  static const String messaging = '/messages';
+  static const String reports = '/reports';
 
   // Protected owner screens (an approved membership is required).
   static const String libraryProfile = '/library';
@@ -156,6 +160,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.settings,
         name: 'settings',
         builder: (context, state) => const SettingsPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.messaging,
+        name: 'messaging',
+        builder: (context, state) => const MessagingPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.reports,
+        name: 'reports',
+        builder: (context, state) => const ReportsPage(),
       ),
       GoRoute(
         path: AppRoutes.libraryProfile,

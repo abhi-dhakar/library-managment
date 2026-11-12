@@ -21,6 +21,7 @@ SQL Editor in the Supabase Dashboard):
 | `008_phase2_students_and_dashboard.sql` | Phase 2.5/2.6: student departure bookkeeping (`deactivated_at`, `deactivation_reason` + the trigger that keeps them in sync with `status`), and the `deactivate_student` / `activate_student` / `transfer_student_batch` / `library_overview` RPCs. |
 | `009_phase3_fees_and_payments.sql` | Phase 3: numeric `fee_records` and append-only `payments`, approved-member RLS reads, validated trusted write RPCs, student fee ledger and fee dashboard summary. |
 | `010_recurring_student_monthly_fees.sql` | Generates monthly dues from each student’s saved `monthly_fee` / `fee_due_day` at creation and idempotently fills any missed billing cycles before fee/dashboard reads. |
+| `011_payment_idempotency.sql` | Adds unique request keys for payment writes so retries return the original payment instead of recording a duplicate. |
 
 ### Apply via Supabase CLI
 
@@ -209,7 +210,7 @@ reactivation, and the status/bookkeeping trigger), the `library_overview`
 counts, and Phase 3 fee/payment validation, settlement, ledger, isolation and
 summary checks.
 
-Eight suites, 139 checks:
+Eight suites, 141 checks:
 
 | Suite | Covers |
 |-------|--------|
@@ -220,7 +221,7 @@ Eight suites, 139 checks:
 | `test_students_and_allocations` | allocation rules, double booking, transfer, release |
 | `test_cross_library_isolation` | one library cannot read or write another's rows |
 | `test_student_lifecycle` | Phase 2.5 fields and operations, and the 2.6 overview counts |
-| `test_fees_and_payments` | fee/payment safety and settlement, ledger/history/filtering, isolation/dashboard totals, automatic monthly generation from student fee/due day, catch-up and idempotency |
+| `test_fees_and_payments` | fee/payment safety and settlement, ledger/history/filtering, isolation/dashboard totals, automatic monthly generation from student fee/due day, catch-up/idempotency, and duplicate payment-request retry protection |
 
 All statements run as the `authenticated` role (never as the table owner), so
 RLS is genuinely enforced.

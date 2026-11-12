@@ -43,7 +43,10 @@ get wrong:
   and fee dashboard summary;
 - recurring dues (Phase 3): creating a student with a monthly fee and due day
   seeds the current fee immediately; the ensure RPC fills previous cycles from
-  the join month and remains idempotent.
+  the join month and remains idempotent;
+- payment retry safety (Phase 4): repeating the same idempotency key returns
+  the original payment without changing its amount, while reusing a key with
+  different payment details is rejected.
 
 Every statement runs as the `authenticated` role — never as the table owner —
 so Row Level Security is actually enforced, exactly as it is for the Flutter
@@ -60,7 +63,7 @@ python3 -m venv .venv
 Expected output:
 
 ```
-Applied 10 migrations: 001_initial_schema.sql, … , 010_recurring_student_monthly_fees.sql
+Applied 11 migrations: 001_initial_schema.sql, … , 011_payment_idempotency.sql
 PASS test_approval_gating
 PASS test_library_profile
 PASS test_batches
@@ -70,7 +73,7 @@ PASS test_cross_library_isolation
 PASS test_student_lifecycle
 PASS test_fees_and_payments
 
-139 checks passed.
+141 checks passed.
 ```
 
 The exit code is non-zero on the first failed check.

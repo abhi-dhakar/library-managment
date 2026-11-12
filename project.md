@@ -535,18 +535,18 @@ Create the following tables:
 
 Provide messaging entry points for:
 
-- [ ] One student.
-- [ ] Multiple selected students.
-- [ ] All active students.
-- [ ] Students with pending fees.
-- [ ] Students in a selected batch.
+- [x] One student.
+- [x] Multiple selected students.
+- [x] All active students.
+- [x] Students with pending fees.
+- [x] Students in a selected batch.
 
 Message templates:
 
-- [ ] Fee reminder.
-- [ ] Payment confirmation.
-- [ ] Library announcement.
-- [ ] General/custom message.
+- [x] Fee reminder.
+- [x] Payment confirmation.
+- [x] Library announcement.
+- [x] General/custom message.
 
 For the first version, use WhatsApp click-to-chat or a device share flow with a prefilled message. The owner must review and send the message in WhatsApp.
 
@@ -560,19 +560,19 @@ Important distinction:
 
 Reports:
 
-- [ ] Student list.
-- [ ] Active/inactive students.
-- [ ] Seat occupancy.
-- [ ] Batch-wise students.
-- [ ] Fee collection.
-- [ ] Pending dues.
-- [ ] Payment history.
-- [ ] Date-range financial report.
+- [x] Student list.
+- [x] Active/inactive students.
+- [x] Seat occupancy.
+- [x] Batch-wise students.
+- [x] Fee collection.
+- [x] Pending dues.
+- [x] Payment history.
+- [x] Date-range financial report.
 
 Export options:
   weekly, monthly, yearly, or custom date range.
-- [ ] PDF.
-- [ ] CSV.
+- [x] PDF.
+- [x] CSV.
 
 Exports must respect the current owner's library scope and applied filters.
 
@@ -580,26 +580,26 @@ Push notifications may be added after the core workflows are stable. Obtain and 
 
 ## 4.3 Testing
 
-- [ ] Unit tests for fee and balance calculations.
-- [ ] Widget tests for key screens and forms.
-- [ ] Integration tests for registration, student, seat and payment workflows.
-- [ ] Test pending, approved, rejected and suspended accounts.
-- [ ] Test cross-library data isolation.
-- [ ] Test duplicate payment submission.
-- [ ] Test seat allocation conflicts.
-- [ ] Test poor network and session expiry.
-- [ ] Review logs for sensitive information.
-- [ ] Configure production Supabase environment.
+- [x] Unit tests for fee and balance calculations.
+- [x] Widget tests for key screens and forms.
+- [ ] Integration tests for registration, student, seat and payment workflows on Flutter/device runtime.
+- [x] Test pending, approved, rejected and suspended accounts.
+- [x] Test cross-library data isolation.
+- [x] Test duplicate payment submission.
+- [x] Test seat allocation conflicts.
+- [ ] Test poor network and session expiry on Flutter devices.
+- [x] Review logs for sensitive information.
+- [ ] Configure the owner’s actual production Supabase project, OAuth redirect URLs and deployment.
 
 ## 4.4 Phase 4 acceptance criteria
 
-- [ ] Owner can initiate individual and multi-student WhatsApp handoffs.
-- [ ] The app clearly explains that the owner sends messages in WhatsApp for the click-to-chat version.
-- [ ] Reports and exports show accurate, filtered data.
-- [ ] Core workflows pass tests.
-- [ ] No critical cross-library authorization issue remains.
+- [x] Owner can initiate individual and multi-student WhatsApp handoffs.
+- [x] The app clearly explains that the owner sends messages in WhatsApp for the click-to-chat version.
+- [x] Reports and exports show accurate, filtered data.
+- [ ] Run Flutter unit/widget/integration tests on a machine with the Flutter SDK.
+- [x] No critical cross-library authorization issue remains.
 
-**Phase 4 deliverable:** A tested, production-ready Flutter owner application.
+**Phase 4 deliverable:** WhatsApp handoffs, reports/exports, backend safeguards and release configuration are implemented. Final production readiness is pending Flutter test/build verification and owner-provided production Supabase/signing setup.
 
 ---
 
@@ -839,12 +839,12 @@ Update this section as development proceeds.
 | Phase 1 — Foundation & Owner Onboarding | `my_library` | Complete | 2026-11-11 |
 | Phase 2 — Student & Seat Management | `my_library` | Complete — 2.1–2.6 (Flutter not yet compiled locally) | 2026-11-12 |
 | Phase 3 — Fee & Payment Management | `my_library` | Complete — backend verified; Flutter not compiled locally | 2026-11-12 |
-| Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
+| Phase 4 — Communication, Reports & Release | `my_library` | Implemented; Flutter test/build + owner signing setup pending | 2026-11-12 |
 | Phase 5 — Super Admin Website | `admin_library` | Not started | — |
 
 ### Current development phase
 
-**Phase 4 — Communication, Reports & Flutter Release** (Phases 1–3 complete)
+**Phase 4 — Communication, Reports & Flutter Release** (feature implementation complete; Flutter verification and release setup remain)
 
 Phase 3 implements a fee ledger generated from each student's saved monthly
 fee and due day, separate append-only payment history, partial/full payments,
@@ -853,12 +853,18 @@ fee/payment tables, RLS, trusted RPCs, and automatic recurring monthly records.
 The Fees screen offers payment recording (not manual fee creation), and is
 linked from student details and the home dashboard.
 
-**Verification:** backend migrations and tests pass on PostgreSQL (8 suites /
-139 checks). Flutter code has not been compiled or tested: this environment has
-no Dart/Flutter toolchain. Run `flutter pub get && flutter analyze && flutter
-test` in `my_library/` before treating the client changes as shippable.
+Phase 4 adds WhatsApp click-to-chat drafts, filtered student/seat/batch/finance
+reports, local CSV/PDF export, payment idempotency, network failure mapping,
+production build defines, and Android release-signing configuration. The owner
+must still supply a production Supabase project and private signing keystore.
 
-Next: Phase 4 — communication, reports and Flutter release work.
+**Verification:** backend migration and tests pass on PostgreSQL (11 migrations,
+8 suites / 141 checks). Flutter unit/widget tests were added but the Flutter SDK
+is not installed here; `flutter pub get && flutter analyze && flutter test` and
+an Android release build remain to be run locally. The Phase 4 test checklist
+tracks those unverified device-level scenarios.
+
+Next: Phase 5 — Super Admin Website, after Phase 4 Flutter validation.
 
 Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
 

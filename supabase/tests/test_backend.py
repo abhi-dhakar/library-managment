@@ -1291,8 +1291,15 @@ def test_fees_and_payments(f: Fixture) -> None:
     initial = rpc(f.a, "select public.student_fee_ledger(%s,%s,null,null)", (f.library_a, student_id))[0]
     check("unpaid fee starts pending", initial["status"] == "Pending" and float(initial["remaining"]) == 1000)
 
-    rpc(f.a, "select public.record_payment(%s,%s,%s,300.00,'Cash',%s,'part payment')",
-        (f.library_a, student_id, record, dt.date.today()))
+    payment_key = uuid.uuid4()
+    payment_args = (f.library_a, student_id, record, dt.date.today(), payment_key)
+    first_payment = rpc(f.a,
+        "select public.record_payment(%s,%s,%s,300.00,'Cash',%s,'part payment',%s)", payment_args)
+    retried_payment = rpc(f.a,
+        "select public.record_payment(%s,%s,%s,300.00,'Cash',%s,'part payment',%s)", payment_args)
+    check("retrying the same payment key returns the original payment", first_payment["id"] == retried_payment["id"] and retried_payment["duplicate"] is True)
+    expect_error("reusing a payment key for changed details is rejected", lambda: rpc(f.a,
+        "select public.record_payment(%s,%s,%s,301.00,'Cash',%s,'part payment',%s)", payment_args), "different payment")
     rpc(f.a, "select public.record_payment(%s,%s,%s,200.00,'UPI',%s,'second payment')",
         (f.library_a, student_id, record, dt.date.today()))
     ledger = rpc(f.a, "select public.student_fee_ledger(%s,%s,null,null)", (f.library_a, student_id))

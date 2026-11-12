@@ -4,8 +4,7 @@ Library Management SaaS — owner application for physical study libraries /
 reading rooms. Built as part of the [Library Management SaaS](../project.md)
 roadmap.
 
-**Status:** Phase 2 — Student & Seat Management complete (2.1 library setup,
-2.2 batches, 2.3 seats, 2.4 seat matrix, 2.5 students, 2.6 dashboard counts)
+**Status:** Phase 4 feature implementation is in place; Flutter analysis/tests, Android release build and owner-provided production signing/configuration remain pending. Phase 4 includes owner-reviewed WhatsApp handoffs, filtered reports and exports.
 
 ## What this app does
 
@@ -31,6 +30,12 @@ roadmap.
 - **Phase 2.6:** a dashboard of live counts — total / occupied / available /
   disabled seats, active and inactive students, per-batch counts and the most
   recently added students, all from one backend call.
+- **Phase 3:** recurring monthly dues are sourced from each student's saved
+  monthly fee and due day; owners record cash/UPI/bank payments and view
+  balances, history and collection summaries.
+- **Phase 4:** owner-reviewed WhatsApp message drafts for individual, selected,
+  active, batch and pending-fee recipients; filtered student/seat/batch/finance
+  reports with CSV and PDF Save As exports.
 
 ## Architecture
 
@@ -40,22 +45,25 @@ Feature-first structure under `lib/`:
 lib/
   app/            # App shell, router (GoRouter), theme
   core/           # Config, errors, state, utils, shared widgets
-  features/       # auth, dashboard, library_profile, batches, seats, students
+  features/       # auth, dashboard, library_profile, batches, seats, students, fees, messaging, reports
 ```
 
 Each feature keeps `data/` (Supabase calls), `domain/` (models, repositories,
 Riverpod providers) and `presentation/` (screens and sheets) separate.
 
-### Phase 2 screens
+### Owner app screens
 
 | Route | Screen |
 |-------|--------|
-| `/dashboard` | Library summary, seat occupancy, quick actions, batch overview |
+| `/dashboard` | Library summary, occupancy, fee summary and links to reports/messages |
 | `/library` | Library profile and setup (2.1) |
 | `/batches` | Batch management (2.2) |
 | `/seats` | Seat list: search, filters, add seat, bulk generation (2.3) |
 | `/seats/matrix` | Seat matrix grid with legend and filters (2.4) |
 | `/students` | Student directory: search, filters, add, profile, transfer, deactivate (2.5) |
+| `/fees` | Recurring student dues, balances, payment history and payment recording |
+| `/messages` | WhatsApp click-to-chat drafts with one-at-a-time recipient handoff |
+| `/reports` | Filtered student, seat, batch and fee reports; CSV/PDF export |
 
 Sheets: batch form, seat form, bulk seat generation, seat details
 (allocate / transfer / release / enable / edit), seat allocation and seat
@@ -75,7 +83,7 @@ evening student but never two students at the same moment.
 ## Backend (Supabase)
 
 Schema, RLS policies and the trusted RPCs live in `supabase/migrations/`
-(`001` … `008`). Apply them **in order** to your Supabase project before
+(`001` … `011`). Apply them **in order** to your Supabase project before
 running the app — see [`supabase/README.md`](../supabase/README.md).
 
 | Migration | Adds |
@@ -86,10 +94,32 @@ running the app — see [`supabase/README.md`](../supabase/README.md).
 | `006` | Phase 2.2: `batches` |
 | `007` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations`, allocation RPCs, `seat_matrix` |
 | `008` | Phase 2.5/2.6: student deactivation bookkeeping, `deactivate_student` / `activate_student` / `transfer_student_batch`, `library_overview` |
+| `009`–`010` | Phase 3: fee/payment ledger and recurring monthly dues sourced from student fee/due-day settings |
+| `011` | Phase 4: payment request idempotency to make retries safe |
 
 The app never writes `seat_allocations` directly: allocation, transfer and
 release go through SECURITY DEFINER RPCs that re-check that the seat, the
 student and the batch all belong to your library.
+
+## Phase 4 workflows
+
+- Messaging uses a prefilled `https://wa.me/` click-to-chat link. For multiple
+  recipients, the owner explicitly opens each draft in sequence and sends it in
+  WhatsApp; the app never automates delivery. Fee reminders use the calculated
+  outstanding balance, payment confirmations use the recorded transaction,
+  announcements/custom text support `{name}` and `{library}` placeholders, and
+  the country calling code can be adjusted before handoff.
+- Reports include students/status, derived seat occupancy, batch-wise students,
+  fee collection, pending dues, payment history and a date-range financial
+  summary. Weekly, monthly, yearly and custom periods plus batch filters apply
+  to the displayed data and exports. CSV protects cells from spreadsheet formula
+  injection; PDF is generated locally. Android's Save As picker writes the file
+  only after the owner chooses a destination.
+- Production values are passed with `--dart-define` / CI build variables; only
+  the public Supabase anon/publishable key may be included in the owner app.
+  Android release signing requires a private upload keystore configured via
+  `android/key.properties` (see `android/key.properties.example`); that file and
+  the keystore are gitignored.
 
 ## Prerequisites
 
@@ -125,7 +155,7 @@ student and the batch all belong to your library.
    # Via the Supabase CLI (recommended)
    supabase db push
 
-   # Or paste 001 … 008 into the Supabase SQL Editor, one at a time, in order.
+   # Or paste 001 … 011 into the Supabase SQL Editor, one at a time, in order.
    ```
 
 4. **Install dependencies:**
@@ -154,11 +184,12 @@ flutter analyze
 flutter test
 ```
 
-`test/` covers the pure logic: time parsing/formatting, the new form
-validators, batch windows and overlap detection, seat state derivation and
-filtering, money formatting, the student directory filters (search, batch,
-seat, status), the student payload and its deactivation bookkeeping, the
-library profile payload, and the `library_overview` counts.
+`test/` covers pure logic for time, forms, batch windows, seats, student
+filters/models, fee and payment reports, CSV/PDF serialization, WhatsApp
+message templates and phone normalization. Widget tests cover the WhatsApp
+owner-review notice and report/messaging screen setup. The Python backend
+harness covers RLS, approval states, allocations, fees, payment retries and
+cross-library isolation.
 `test/fixtures/seat_matrix_fixture.dart` is a real `seat_matrix` response
 captured from the migrations, so the Dart models are checked against the actual
 backend payload.
@@ -171,6 +202,30 @@ The backend itself (schema, RLS, allocation RPCs) is tested separately:
 
 > The Flutter SDK is not installed in this sandbox, so `flutter pub get`,
 > `flutter analyze`, and `flutter test` must be run locally after setup.
+
+## Android production build
+
+The Flutter dotenv asset is required by the package manifest, so create
+`my_library/.env` from `.env.example` before building (even when using defines).
+For a release, use only the public Supabase URL/key and set `APP_ENV=prod`;
+`--dart-define` values override dotenv values. Never place a service-role or
+secret key in the app. Example:
+
+```bash
+cd my_library
+cp .env.example .env  # replace with the production public URL/anon key
+flutter build appbundle --release \\
+  --dart-define=APP_ENV=prod \\
+  --dart-define=SUPABASE_URL=https://<project-ref>.supabase.co \\
+  --dart-define=SUPABASE_ANON_KEY=<public-anon-or-publishable-key>
+```
+
+Configure the release upload key in `android/key.properties` using
+`android/key.properties.example`. Keep the keystore and properties file outside
+version control. Set a production-unique Android `applicationId` and verify
+Supabase redirect URLs before publishing. WhatsApp handoff and Save As native
+bridges are Android-only in this phase; iOS behavior has not been implemented or
+verified. No production keystore or Supabase project deployment is included.
 
 ## Security notes
 

@@ -28,6 +28,20 @@ class SettingsPage extends ConsumerWidget {
       body: ListView(
         children: [
           ListTile(
+            leading: const Icon(Icons.chat_outlined),
+            title: const Text('WhatsApp messages'),
+            subtitle: const Text('Prepare a message for students'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.messaging),
+          ),
+          ListTile(
+            leading: const Icon(Icons.assessment_outlined),
+            title: const Text('Reports & exports'),
+            subtitle: const Text('View and export library reports'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.reports),
+          ),
+          ListTile(
             leading: const Icon(Icons.storefront_outlined),
             title: const Text('Library'),
             subtitle: const Text('Manage your library profile'),

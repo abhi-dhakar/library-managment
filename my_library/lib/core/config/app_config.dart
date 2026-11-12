@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Environment configuration for the owner app.
@@ -9,15 +11,30 @@ class AppConfig {
   AppConfig._();
 
   /// Whether the app is running in production mode.
+  static const String _buildEnv = String.fromEnvironment('APP_ENV');
+  static const String _buildSupabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const String _buildSupabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+
   static bool get isProduction => env == 'prod';
 
-  static String get env => dotenv.env['APP_ENV'] ?? 'dev';
+  /// Values may be supplied at build time for release, or loaded from `.env`
+  /// for local development. Only the public anon/publishable key belongs here.
+  static String get env => _buildEnv.isNotEmpty ? _buildEnv : _dotenv('APP_ENV', 'dev');
 
-  /// Supabase project URL.
-  static String get supabaseUrl => dotenv.env['SUPABASE_URL'] ?? '';
+  static String get supabaseUrl =>
+      _buildSupabaseUrl.isNotEmpty ? _buildSupabaseUrl : _dotenv('SUPABASE_URL');
 
-  /// Supabase public anon key (client-safe, never a service-role key).
-  static String get supabaseAnonKey => dotenv.env['SUPABASE_ANON_KEY'] ?? '';
+  static String get supabaseAnonKey => _buildSupabaseAnonKey.isNotEmpty
+      ? _buildSupabaseAnonKey
+      : _dotenv('SUPABASE_ANON_KEY');
+
+  static String _dotenv(String key, [String fallback = '']) {
+    try {
+      return dotenv.env[key] ?? fallback;
+    } on Object {
+      return fallback;
+    }
+  }
 
   /// Deep link Supabase redirects to after the Google consent screen.
   ///
@@ -27,7 +44,7 @@ class AppConfig {
   /// 2. as an intent filter / URL scheme in the platform projects
   ///    (`AndroidManifest.xml` and `Info.plist`).
   static String get authRedirectUrl =>
-      dotenv.env['AUTH_REDIRECT_URL'] ?? 'mylibrary://login-callback';
+      _dotenv('AUTH_REDIRECT_URL', 'mylibrary://login-callback');
 
   /// Host part of [authRedirectUrl] (`login-callback`).
   ///
@@ -39,6 +56,21 @@ class AppConfig {
       return host.isEmpty ? 'login-callback' : host;
     } on FormatException {
       return 'login-callback';
+    }
+  }
+
+  static bool _isPrivilegedKey(String key) {
+    final normalized = key.toLowerCase();
+    if (normalized.startsWith('sb_secret_') || normalized.contains('service_role')) {
+      return true;
+    }
+    final segments = key.split('.');
+    if (segments.length != 3) return false;
+    try {
+      final payload = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(segments[1]))));
+      return payload is Map && payload['role'] == 'service_role';
+    } on Object {
+      return false;
     }
   }
 
@@ -54,6 +86,9 @@ class AppConfig {
     if (supabaseAnonKey.isEmpty ||
         supabaseAnonKey.contains('your-project-anon-key')) {
       missing.add('SUPABASE_ANON_KEY');
+    }
+    if (_isPrivilegedKey(supabaseAnonKey)) {
+      throw ArgumentError('SUPABASE_ANON_KEY must be a public anon/publishable key, never a service-role or secret key.');
     }
     if (missing.isNotEmpty) {
       throw ArgumentError(
