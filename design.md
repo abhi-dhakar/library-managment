@@ -3,7 +3,7 @@
 **Product:** Library Management SaaS — owner application  
 **Project:** `my_library` (Flutter)  
 **Backend:** Supabase (Auth, PostgreSQL, RLS, Edge Functions)  
-**Status:** Phase 1 — Foundation & Owner Onboarding  
+**Status:** Phase 2 — Student & Seat Management (2.1–2.4 complete; 2.5/2.6 next)  
 **Related:** `project.md` (project roadmap), `admin_library` (Phase 5, deferred)
 
 ---
@@ -85,19 +85,39 @@ my_library/
           auth_callback_page.dart  # OAuth hand-off / membership loading
           registration_page.dart   # Library name + optional contact mobile
           approval_pending_page.dart
+      dashboard/                     # Phase 2: owner home (seat summary, quick actions)
+        presentation/dashboard_page.dart
+      library_profile/               # Phase 2.1: name, hours, capacity, fee defaults
+        data/ domain/ presentation/
+      batches/                       # Phase 2.2: configurable time slots
+        data/ domain/ presentation/
+      seats/                         # Phase 2.3/2.4: seats, allocations, matrix
+        data/ domain/ presentation/(widgets/)
+      students/                      # Phase 2.3 prerequisite: picker + quick add (2.5 extends this)
+        data/ domain/ presentation/
       onboarding/
-      dashboard/
-      library_profile/
-      students/
-      seats/
-      batches/
       fees/
       payments/
       receipts/
       messaging/
       reports/
     main.dart
-  test/
+  test/                              # unit tests + fixtures captured from the backend
+```
+
+Phase 2 additions under `core/`:
+
+```text
+core/
+  errors/failure_mapper.dart         # Supabase error -> Failure
+  state/async_list_state.dart        # shared loading/empty/error/saving list state
+  utils/time_format.dart             # time columns <-> minutes since midnight
+  widgets/app_dropdown.dart          # labelled, validating dropdown
+  widgets/app_time_field.dart        # time picker field
+  widgets/app_bottom_sheet.dart      # sheet layout that survives the keyboard
+  widgets/app_snackbar.dart          # consistent success/error feedback
+  widgets/app_dialogs.dart           # confirmation for destructive actions
+  widgets/stat_card.dart             # metric tile
 ```
 
 ### 4.2 State management
@@ -176,6 +196,46 @@ See `supabase/migrations/001_initial_schema.sql` for the full DDL.
 | `library_members` | Membership linking user ↔ library with `role` and `approval_status` |
 | `admin_users` | Platform administrators (provisioned securely) |
 
+### Phase 2 additions (2.1–2.4)
+
+| Table | Purpose |
+|-------|---------|
+| `batches` | Configurable daily time slots (`name`, `start_time`, `end_time`, `is_active`, optional `capacity`). Active batches in a library may not overlap. |
+| `seats` | Physical seats (`label` unique per library, `is_active`, optional `batch_id` restriction). |
+| `students` | Minimal student record for allocation (Phase 2.5 extends it). Deactivated, never deleted. |
+| `seat_allocations` | Append-only "student holds seat in batch" history; a row is only ever updated to record its release. |
+| `libraries` (+ columns) | `address`, `contact_mobile`, `opening_time`, `closing_time`, `total_seat_capacity`, `default_monthly_fee`, `default_fee_due_day`. |
+
+Trusted RPCs (all `SECURITY DEFINER`, all re-validating membership and
+ownership of every id the client sends):
+
+| Function | Purpose |
+|----------|---------|
+| `allocate_seat(library, seat, student, batch, started_on)` | One transactional allocation with every rule checked. |
+| `transfer_seat(allocation, new_seat)` | Releases the old row and allocates the new seat atomically. |
+| `release_seat(allocation, reason)` | Stamps `released_at` / `released_by` / `release_reason`. |
+| `generate_seats(library, count, prefix, start, batch, padding)` | Bulk creation; skips existing labels; respects capacity. |
+| `seat_matrix(library)` | Seats + active allocations + counts in one round trip. |
+| `library_write_access(library)` / `is_library_owner(library)` | Authorization helpers for RLS and RPC guards. |
+
+### Seat sharing policy (decision, project.md 2.2)
+
+Seats are **shared between batches**; they are not permanently assigned to one
+student.
+
+- One student + one seat + one batch = one active allocation.
+- Active batches in a library cannot overlap in time (trigger), so "one active
+  allocation per `(seat, batch)`" is sufficient to prevent double-booking.
+- Partial unique indexes enforce one active allocation per `(seat, batch)` and
+  per `(student, batch)`.
+- A seat may be restricted to a single batch (`seats.batch_id`); otherwise
+  every batch may use it.
+- Seat states are **derived**, never stored: `disabled` (`is_active = false`),
+  `occupied` (≥1 active allocation), `available` (otherwise). "Reserved" is not
+  enabled in Phase 2.
+- Clients have no INSERT/UPDATE/DELETE policy on `seat_allocations`; seats and
+  students are disabled/deactivated rather than deleted, so history survives.
+
 ### Approval states
 `pending` | `approved` | `rejected` | `suspended`
 
@@ -194,7 +254,21 @@ See `supabase/migrations/001_initial_schema.sql` for the full DDL.
 | Approval Pending | `/approval-pending` | Show pending status; block app |
 | Rejected | `/rejected` | Show rejection reason + guidance |
 | Suspended / Access Disabled | `/suspended` | Show access-disabled message |
-| Dashboard | `/dashboard` | Owner home (Phase 2+) — gated behind approval |
+| Dashboard | `/dashboard` | Owner home: library info, seat occupancy, quick actions, batch overview |
+| Library profile | `/library` | Phase 2.1 — name, address, contact, hours, capacity, fee defaults |
+| Batches | `/batches` | Phase 2.2 — list, create, edit, activate/deactivate, delete |
+| Seats | `/seats` | Phase 2.3 — seat list with search and filters, add seat, bulk generate |
+| Seat matrix | `/seats/matrix` | Phase 2.4 — grid with legend, filters, tap for details and actions |
+
+Modal sheets (not routes): batch form, seat form, bulk seat generation, seat
+details (allocate / transfer / release / enable / edit), seat allocation
+(batch + student + start date), seat transfer (pick a free seat in the batch)
+and the student picker with quick add.
+
+Routing note: the auth guard sends a pending/rejected/suspended owner to their
+status screen from **any** location, while an approved owner may open any
+protected screen (`/dashboard`, `/library`, `/batches`, `/seats`,
+`/seats/matrix`).
 
 ## 8. Design System
 
@@ -233,6 +307,16 @@ Every list/screen handles: **loading**, **empty**, **error**, **offline**, **con
 - `NetworkInfo` abstraction exposes a stream; UI shows `OfflineState` when offline.
 - Auth-dependent actions (registration) require online; offline disables submit with a clear message.
 
+## 11.1 Testing
+
+| Layer | Where | How to run |
+|-------|-------|------------|
+| Backend (schema, RLS, RPCs) | `supabase/tests/test_backend.py` | `.venv/bin/python supabase/tests/test_backend.py` — runs the real migrations against a disposable PostgreSQL 16 and asserts isolation, approval gating and allocation rules as the `authenticated` role. |
+| Dart units (models, parsing, formatting, validators) | `my_library/test/` | `cd my_library && flutter test`. `test/fixtures/seat_matrix_fixture.dart` is real `seat_matrix` output, so the Dart models are checked against the actual backend payload. |
+
+The Flutter SDK is not available in the development sandbox used for Phase 2,
+so `flutter analyze` / `flutter test` must be run locally.
+
 ## 12. Security Summary
 
 | Rule | Implementation |
@@ -243,9 +327,13 @@ Every list/screen handles: **loading**, **empty**, **error**, **offline**, **con
 | Multi-tenant isolation | RLS on all private tables, keyed by `library_id` + user membership |
 | Approval enforced server-side | RLS + RPCs check `approval_status`; Flutter cannot bypass by changing UI |
 
-## 13. Out of Scope (Phase 1)
+## 13. Out of Scope (Phase 2, 2.1–2.4)
 
 - Super Admin website (`admin_library`) — Phase 5.
-- Student, seat, batch, fee, payment, receipt, messaging features — Phases 2–4.
+- Full student management (search, filters, deactivate, transfer) — Phase 2.5.
+  Only a picker plus quick-add exists today, because a seat allocation needs a
+  student.
+- Dashboard student counts (active/inactive, batch-wise) — Phase 2.6.
+- Fee ledger, payments, receipts, messaging, reports — Phases 3–4.
 - Automated WhatsApp delivery — click-to-chat handoff only (Phase 4).
 - Book inventory / issuing / returning — outside product scope.

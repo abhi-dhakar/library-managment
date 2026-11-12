@@ -1,4 +1,4 @@
-# Supabase backend — Phase 1 (Foundation & Owner Onboarding)
+# Supabase backend — Phase 1 (onboarding) + Phase 2 (library, batches, seats)
 
 This folder contains the database migrations for the shared Supabase backend
 used by the Flutter owner app (`my_library`) and (later) the Next.js Super
@@ -14,6 +14,10 @@ SQL Editor in the Supabase Dashboard):
 | `001_initial_schema.sql` | `profiles`, `libraries`, `library_members`, `admin_users` tables; indexes/FKs; RLS policies; `register_owner` and `set_member_approval_status` security-definer functions. |
 | `002_approval_enforcement.sql` | Phase 1.3: gates protected reads on `approval_status = 'approved'` so a previously issued session cannot bypass suspension. |
 | `003_google_oauth_auth.sql` | Phase 1.5: Google OAuth replaces phone OTP — adds `profiles.email` / `profiles.avatar_url`, optional unique contact `mobile`, redefines `register_owner(text)` to read the identity from `auth.users`, and adds `set_profile_contact_mobile`. |
+| `004_fix_rls_policy_recursion.sql` | Replaces self-referencing policy subqueries with `is_approved_library_member()` / `is_platform_admin()` helpers. |
+| `005_phase2_library_profile.sql` | Phase 2.1: library profile columns (address, contact, operating hours, seat capacity, fee defaults) + constraints, `set_updated_at()`, the `library_write_access()` / `is_library_owner()` / `assert_library_write_access()` helpers, and the approved-staff UPDATE policy on `libraries`. |
+| `006_phase2_batches.sql` | Phase 2.2: `batches` table, RLS, non-overlapping active batches, and no deletion of a batch that is in use. |
+| `007_phase2_seats_and_allocations.sql` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations` tables, RLS, no-double-booking indexes, and the `allocate_seat` / `transfer_seat` / `release_seat` / `generate_seats` / `seat_matrix` RPCs. |
 
 ### Apply via Supabase CLI
 
@@ -31,7 +35,7 @@ supabase db push
 ### Apply via SQL Editor
 
 Open the Supabase Dashboard → SQL Editor and paste each migration file in
-order (`001`, `002`, then `003`), running them one at a time.
+order (`001` … `007`), running them one at a time.
 
 ## Google OAuth provider setup
 
@@ -52,9 +56,22 @@ Authentication is Google-only (no SMS OTP, no passwords):
 | Table | Purpose |
 |-------|---------|
 | `profiles` | Owner profile linked to Supabase Auth user (`id = auth.users.id`, `full_name`, `email`, `avatar_url`, optional unique `mobile`). |
-| `libraries` | Library records (`id`, `name`, timestamps). |
+| `libraries` | Library records: `name`, plus Phase 2.1 `address`, `contact_mobile`, `opening_time`, `closing_time`, `total_seat_capacity`, `default_monthly_fee`, `default_fee_due_day`. |
 | `library_members` | Membership linking user ↔ library with `role` and `approval_status` (`pending`\|`approved`\|`rejected`\|`suspended`). Unique `(library_id, user_id)`. |
 | `admin_users` | Platform administrators; provisioned securely (no public registration). |
+| `batches` | Phase 2.2: configurable daily time slots (`name`, `start_time`, `end_time`, `is_active`, optional `capacity`). Unique name per library; active batches may not overlap. |
+| `seats` | Phase 2.3: physical seats. Unique `label` per library, `is_active`, optional `batch_id` restriction. |
+| `students` | Phase 2.3 prerequisite (extended in 2.5): student record, unique mobile per library, `status = active\|inactive`. |
+| `seat_allocations` | Phase 2.3/2.4: append-only allocation history. One active row per `(seat, batch)` and per `(student, batch)`. |
+
+### Seat sharing policy
+
+Seats are **shared between batches** (see `project.md` 2.2). Because active
+batches cannot overlap in time, one active allocation per seat + batch is
+enough to make double-booking impossible, while the same chair can still serve
+a morning and an evening student. Seat states are derived, never stored:
+`disabled` (`seats.is_active = false`), `occupied` (has an active allocation),
+`available` (otherwise).
 
 ## Trusted backend functions (database, not Edge Functions)
 
@@ -72,16 +89,52 @@ Flutter app never supplies `user_id`, `role`, `approval_status`, or
   p_rejection_reason)` — admin-only; approve/reject/suspend a member. Caller
   must be a row in `admin_users`.
 
+Phase 2 functions:
+
+- `allocate_seat(p_library_id, p_seat_id, p_student_id, p_batch_id,
+  p_started_on)` — validates that the seat, the student and the batch all
+  belong to the caller's library, that the seat is enabled and not reserved for
+  another batch, that the student and batch are active, that the batch is not
+  full, and that neither the seat nor the student is already booked in that
+  batch. Then inserts one allocation row.
+- `transfer_seat(p_allocation_id, p_new_seat_id, p_started_on)` — releases the
+  current allocation (reason `transferred`) and allocates the new seat in the
+  same transaction, so the history keeps both rows.
+- `release_seat(p_allocation_id, p_reason)` — stamps `released_at`,
+  `released_by` and `release_reason`. Rows are never deleted or overwritten.
+- `generate_seats(p_library_id, p_count, p_prefix, p_start_number,
+  p_batch_id, p_padding)` — bulk creation. Skips labels that already exist and
+  refuses to exceed `libraries.total_seat_capacity`.
+- `seat_matrix(p_library_id)` — returns every seat with its active allocations
+  (student and batch details included) plus the occupancy counts, so the
+  matrix screen needs one round trip. Refuses callers who are not an approved
+  member of that library.
+- `library_write_access(p_library_id)` / `is_library_owner(p_library_id)` —
+  approved-member helpers used by the RLS write policies; `viewer` members can
+  read but never write.
+- `allocate_seat_internal(...)` — shared implementation for allocate and
+  transfer; `REVOKE`d from `anon`, `authenticated` and `public` so it can only
+  run through those RPCs.
+
 ## Row Level Security (RLS)
 
 RLS is enabled on all private tables. Policies:
 
 - `profiles`: users read/update their own row only.
 - `libraries`: readable only by an **approved** member of that library
-  (Phase 1.3 enforcement).
+  (Phase 1.3 enforcement); updatable only by an approved `owner`/`staff` member
+  (Phase 2.1). No client INSERT/DELETE.
 - `library_members`: a user reads their own row always; reads other members of
   their own library only if the caller is **approved**.
 - `admin_users`: readable only by existing admins.
+- `batches`, `seats`, `students`, `seat_allocations`: readable by an approved
+  member of the same library; `batches`/`seats`/`students` writable by an
+  approved `owner`/`staff` member of that library. `seat_allocations` has **no
+  write policy at all** — allocation, transfer and release only happen through
+  the RPCs above.
+- Seats and students are never deleted by a client (they are disabled or
+  deactivated), and a batch in use cannot be deleted, so allocation history
+  stays meaningful.
 
 Clients cannot insert/update/delete `library_members` directly — only via the
 trusted functions above.
@@ -98,6 +151,27 @@ values ('<auth-user-uuid>', 'Platform Owner', 'admin@example.com');
 ```
 
 Do not store passwords, OAuth tokens, or any other secret in `admin_users` or any log.
+
+## Backend tests
+
+`supabase/tests/test_backend.py` runs every migration in this folder against a
+disposable PostgreSQL server and asserts the behaviour that must not be wrong:
+approval gating, cross-library isolation, the `viewer` role being read-only,
+batch overlap rejection, seat capacity, bulk generation, double-booking
+prevention, transfer/release history, and the `seat_matrix` payload.
+
+All statements run as the `authenticated` role (never as the table owner), so
+RLS is genuinely enforced.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install pgserver "psycopg[binary]"
+.venv/bin/python supabase/tests/test_backend.py
+```
+
+The only difference from a real Supabase project is the `auth` schema, which
+the harness stubs the way Supabase does (`auth.users`, `auth.uid()` reading
+`request.jwt.claims`).
 
 ## Security notes
 

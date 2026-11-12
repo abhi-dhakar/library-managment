@@ -5,11 +5,15 @@ import 'package:my_library/core/config/app_config.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 import 'package:my_library/features/auth/presentation/approval_pending_page.dart';
 import 'package:my_library/features/auth/presentation/auth_callback_page.dart';
-import 'package:my_library/features/auth/presentation/dashboard_placeholder.dart';
 import 'package:my_library/features/auth/presentation/login_page.dart';
 import 'package:my_library/features/auth/presentation/registration_page.dart';
 import 'package:my_library/features/auth/presentation/rejected_page.dart';
 import 'package:my_library/features/auth/presentation/suspended_page.dart';
+import 'package:my_library/features/batches/presentation/batches_page.dart';
+import 'package:my_library/features/dashboard/presentation/dashboard_page.dart';
+import 'package:my_library/features/library_profile/presentation/library_profile_page.dart';
+import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
+import 'package:my_library/features/seats/presentation/seats_page.dart';
 
 /// Route path constants.
 abstract class AppRoutes {
@@ -20,7 +24,25 @@ abstract class AppRoutes {
   static const String rejected = '/rejected';
   static const String suspended = '/suspended';
   static const String dashboard = '/dashboard';
+
+  // Phase 2 screens (protected: an approved membership is required).
+  static const String libraryProfile = '/library';
+  static const String batches = '/batches';
+  static const String seats = '/seats';
+  static const String seatMatrix = '/seats/matrix';
 }
+
+/// Screens that only exist while the account is not yet approved (or not
+/// signed in). An approved owner visiting one of these is sent to the
+/// dashboard; every other protected screen stays reachable.
+const Set<String> _preApprovalRoutes = <String>{
+  AppRoutes.login,
+  AppRoutes.authCallback,
+  AppRoutes.register,
+  AppRoutes.approvalPending,
+  AppRoutes.rejected,
+  AppRoutes.suspended,
+};
 
 /// Provides the configured [GoRouter].
 ///
@@ -76,9 +98,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return onRegister ? null : AppRoutes.register;
       }
 
-      // Registered: route by approval status; never stay on auth screens.
-      // Returning null when already on the target avoids a redirect loop.
+      // Registered: route by approval status.
+      //
+      // An approved owner may navigate to any protected screen (dashboard,
+      // seats, seat matrix, batches, library profile), so only the
+      // auth/status screens redirect them back to the dashboard. Pending,
+      // rejected and suspended owners are pinned to their status screen, which
+      // is what makes the UI agree with the backend blocking their data.
       final target = _routeForStatus(user.approvalStatus);
+      if (target == AppRoutes.dashboard) {
+        return _preApprovalRoutes.contains(location)
+            ? AppRoutes.dashboard
+            : null;
+      }
       return target == location ? null : target;
     },
     routes: [
@@ -115,7 +147,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.dashboard,
         name: 'dashboard',
-        builder: (context, state) => const DashboardPlaceholder(),
+        builder: (context, state) => const DashboardPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.libraryProfile,
+        name: 'library-profile',
+        builder: (context, state) => const LibraryProfilePage(),
+      ),
+      GoRoute(
+        path: AppRoutes.batches,
+        name: 'batches',
+        builder: (context, state) => const BatchesPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.seats,
+        name: 'seats',
+        builder: (context, state) => const SeatsPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.seatMatrix,
+        name: 'seat-matrix',
+        builder: (context, state) => const SeatMatrixPage(),
       ),
     ],
   );

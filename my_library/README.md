@@ -4,7 +4,9 @@ Library Management SaaS — owner application for physical study libraries /
 reading rooms. Built as part of the [Library Management SaaS](../project.md)
 roadmap.
 
-**Status:** Phase 1 — Foundation & Owner Onboarding (in progress)
+**Status:** Phase 2 — Student & Seat Management (2.1 library setup, 2.2 batches,
+2.3 seats and 2.4 seat matrix complete; 2.5 students and 2.6 dashboard counts
+are next)
 
 ## What this app does
 
@@ -18,6 +20,11 @@ roadmap.
 - Shows an approval-pending screen until a Super Admin approves the owner.
 - Blocks protected data for pending / rejected / suspended owners (enforced by
   Row Level Security on the backend).
+- **Phase 2 (2.1–2.4):** configure the library (name, address, contact,
+  operating hours, seat capacity, fee defaults), manage configurable batches
+  (time slots), manage seats (add, bulk generate, edit, enable/disable) and run
+  the library from a seat matrix — allocate, transfer and release seats with
+  every rule enforced by the backend.
 
 ## Architecture
 
@@ -26,9 +33,30 @@ Feature-first structure under `lib/`:
 ```
 lib/
   app/            # App shell, router (GoRouter), theme
-  core/           # Config, errors, utils, shared widgets
-  features/       # Feature modules (auth first; more in later phases)
+  core/           # Config, errors, state, utils, shared widgets
+  features/       # auth, dashboard, library_profile, batches, seats, students
 ```
+
+Each feature keeps `data/` (Supabase calls), `domain/` (models, repositories,
+Riverpod providers) and `presentation/` (screens and sheets) separate.
+
+### Phase 2 screens
+
+| Route | Screen |
+|-------|--------|
+| `/dashboard` | Library summary, seat occupancy, quick actions, batch overview |
+| `/library` | Library profile and setup (2.1) |
+| `/batches` | Batch management (2.2) |
+| `/seats` | Seat list: search, filters, add seat, bulk generation (2.3) |
+| `/seats/matrix` | Seat matrix grid with legend and filters (2.4) |
+
+Sheets: batch form, seat form, bulk seat generation, seat details
+(allocate / transfer / release / enable / edit), seat allocation and seat
+transfer, plus a student picker with quick add.
+
+**Seat policy:** seats are shared between batches — one student per seat per
+batch. Active batches cannot overlap, so a chair can serve a morning and an
+evening student but never two students at the same moment.
 
 - **State management:** Riverpod (`flutter_riverpod`)
 - **Routing:** GoRouter (`go_router`) with auth-aware redirect guards
@@ -37,15 +65,21 @@ lib/
 
 ## Backend (Supabase)
 
-The initial schema, RLS policies, and the trusted `register_owner` RPC live in:
+Schema, RLS policies and the trusted RPCs live in `supabase/migrations/`
+(`001` … `007`). Apply them **in order** to your Supabase project before
+running the app — see [`supabase/README.md`](../supabase/README.md).
 
-```
-supabase/migrations/001_initial_schema.sql
-```
+| Migration | Adds |
+|-----------|------|
+| `001`–`003` | Phase 1: `profiles`, `libraries`, `library_members`, `admin_users`, `register_owner`, Google OAuth fields |
+| `004` | RLS helper functions (no recursive policies) |
+| `005` | Phase 2.1: library profile columns + write policy |
+| `006` | Phase 2.2: `batches` |
+| `007` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations`, allocation RPCs, `seat_matrix` |
 
-Apply this migration to your Supabase project before running the app. It
-creates `profiles`, `libraries`, `library_members`, `admin_users`, enables RLS,
-and defines the registration RPC.
+The app never writes `seat_allocations` directly: allocation, transfer and
+release go through SECURITY DEFINER RPCs that re-check that the seat, the
+student and the batch all belong to your library.
 
 ## Prerequisites
 
@@ -75,13 +109,13 @@ and defines the registration RPC.
 
    `.env` is gitignored — never commit real credentials.
 
-3. **Apply the database migration:**
+3. **Apply the database migrations:**
 
    ```bash
    # Via the Supabase CLI (recommended)
    supabase db push
 
-   # Or paste 001, 002, then 003 into the Supabase SQL Editor, one at a time.
+   # Or paste 001 … 007 into the Supabase SQL Editor, one at a time, in order.
    ```
 
 4. **Install dependencies:**
@@ -110,6 +144,19 @@ flutter analyze
 flutter test
 ```
 
+`test/` covers the pure logic: time parsing/formatting, the new form
+validators, batch windows and overlap detection, seat state derivation and
+filtering, and the library profile / student payloads.
+`test/fixtures/seat_matrix_fixture.dart` is a real `seat_matrix` response
+captured from the migrations, so the Dart models are checked against the actual
+backend payload.
+
+The backend itself (schema, RLS, allocation RPCs) is tested separately:
+
+```bash
+.venv/bin/python supabase/tests/test_backend.py   # see supabase/tests/README.md
+```
+
 > The Flutter SDK is not installed in this sandbox, so `flutter pub get`,
 > `flutter analyze`, and `flutter test` must be run locally after setup.
 
@@ -126,6 +173,13 @@ flutter test
   authentication factor.
 - RLS policies scope every private table to the caller's `library_id`.
 - Approval/suspension is enforced on the backend, not by UI hiding.
+- Phase 2 writes require an **approved** `owner`/`staff` membership
+  (`library_write_access`); `viewer` members are read-only.
+- Seat allocation, transfer and release run in SECURITY DEFINER RPCs that
+  validate every id the client sends against the caller's library, so a
+  tampered request cannot book another library's seat or student.
+- Allocation history is append-only: releasing or transferring a seat stamps
+  the old row instead of deleting or overwriting it.
 
 ## Related
 
