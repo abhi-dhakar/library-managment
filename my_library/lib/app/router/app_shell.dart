@@ -10,7 +10,7 @@ import 'package:go_router/go_router.dart';
 /// this shell and never show the tab bar.
 ///
 /// Tab order matches the router branches in `app_router.dart`:
-/// Home → Students → Seats → Batches → Fees → Library.
+/// Home → Students → Seats → Batches → Fees.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
 
@@ -55,11 +55,6 @@ class AppShell extends StatelessWidget {
             icon: Icon(Icons.currency_rupee_outlined),
             selectedIcon: Icon(Icons.currency_rupee_rounded),
             label: 'Fees',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront_rounded),
-            label: 'Library',
           ),
         ],
       ),

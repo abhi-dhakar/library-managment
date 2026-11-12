@@ -4,11 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import 'package:my_library/app/router/app_router.dart';
 import 'package:my_library/core/utils/money_format.dart';
-import 'package:my_library/core/widgets/app_dialogs.dart';
 import 'package:my_library/core/widgets/error_state.dart';
 import 'package:my_library/core/widgets/loading_state.dart';
 import 'package:my_library/core/widgets/stat_card.dart';
-import 'package:my_library/features/auth/domain/auth_provider.dart';
 import 'package:my_library/features/auth/domain/library_provider.dart';
 import 'package:my_library/features/dashboard/domain/library_overview.dart';
 import 'package:my_library/features/dashboard/domain/overview_provider.dart';
@@ -30,18 +28,6 @@ import 'package:my_library/features/students/presentation/student_details_sheet.
 ///    active students whose home batch is that one).
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
-
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final confirmed = await AppDialogs.confirm(
-      context,
-      title: 'Sign out?',
-      message: 'You will need to sign in with Google again to continue.',
-      confirmLabel: 'Sign out',
-      isDestructive: true,
-    );
-    if (!confirmed) return;
-    await ref.read(authProvider.notifier).signOut();
-  }
 
   void _refresh(WidgetRef ref) {
     ref.invalidate(feeOverviewProvider);
@@ -83,9 +69,9 @@ class DashboardPage extends ConsumerWidget {
                 : () => _refresh(ref),
           ),
           IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () => _signOut(context, ref),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push(AppRoutes.settings),
           ),
         ],
       ),
@@ -110,45 +96,6 @@ class DashboardPage extends ConsumerWidget {
               _OverviewSection(state: overviewState),
               const SizedBox(height: 16),
               _FeeDashboardCards(state: ref.watch(feeOverviewProvider)),
-              const SizedBox(height: 16),
-              Text('Quick actions', style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _QuickAction(
-                    icon: Icons.people_alt_rounded,
-                    label: 'Students',
-                    onTap: () => context.push(AppRoutes.students),
-                  ),
-                  _QuickAction(
-                    icon: Icons.grid_view_rounded,
-                    label: 'Seat matrix',
-                    onTap: () => context.push(AppRoutes.seatMatrix),
-                  ),
-                  _QuickAction(
-                    icon: Icons.chair_alt_rounded,
-                    label: 'Seats',
-                    onTap: () => context.push(AppRoutes.seats),
-                  ),
-                  _QuickAction(
-                    icon: Icons.schedule_rounded,
-                    label: 'Batches',
-                    onTap: () => context.push(AppRoutes.batches),
-                  ),
-                  _QuickAction(
-                    icon: Icons.currency_rupee_rounded,
-                    label: 'Fees & payments',
-                    onTap: () => context.push(AppRoutes.fees),
-                  ),
-                  _QuickAction(
-                    icon: Icons.storefront_rounded,
-                    label: 'Library profile',
-                    onTap: () => context.push(AppRoutes.libraryProfile),
-                  ),
-                ],
-              ),
               const SizedBox(height: 16),
               Text('Batches', style: theme.textTheme.headlineSmall),
               const SizedBox(height: 8),
@@ -513,45 +460,3 @@ class _CountSemanticsNote extends StatelessWidget {
   }
 }
 
-/// Tappable shortcut tile.
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return SizedBox(
-      width: 104,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-            child: Column(
-              children: [
-                Icon(icon, color: theme.colorScheme.primary),
-                const SizedBox(height: 8),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelMedium,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}

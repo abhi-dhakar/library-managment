@@ -15,6 +15,7 @@ import 'package:my_library/features/fees/presentation/fees_page.dart';
 import 'package:my_library/features/library_profile/presentation/library_profile_page.dart';
 import 'package:my_library/features/seats/presentation/seat_matrix_page.dart';
 import 'package:my_library/features/seats/presentation/seats_page.dart';
+import 'package:my_library/features/settings/presentation/settings_page.dart';
 import 'package:my_library/features/students/presentation/students_page.dart';
 
 import 'app_shell.dart';
@@ -28,6 +29,7 @@ abstract class AppRoutes {
   static const String rejected = '/rejected';
   static const String suspended = '/suspended';
   static const String dashboard = '/dashboard';
+  static const String settings = '/settings';
 
   // Protected owner screens (an approved membership is required).
   static const String libraryProfile = '/library';
@@ -150,6 +152,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         name: 'suspended',
         builder: (context, state) => const SuspendedPage(),
       ),
+      GoRoute(
+        path: AppRoutes.settings,
+        name: 'settings',
+        builder: (context, state) => const SettingsPage(),
+      ),
+      GoRoute(
+        path: AppRoutes.libraryProfile,
+        name: 'library-profile',
+        builder: (context, state) => const LibraryProfilePage(),
+      ),
       // Approved-owner area: each tab has its own navigation stack.
       // The seat matrix is nested under Seats so the Seats tab stays
       // highlighted while it is open.
@@ -208,15 +220,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) => FeesPage(
                   initialStudentId: state.extra as String?,
                 ),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: AppRoutes.libraryProfile,
-                name: 'library-profile',
-                builder: (context, state) => const LibraryProfilePage(),
               ),
             ],
           ),
