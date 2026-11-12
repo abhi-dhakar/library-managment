@@ -417,8 +417,40 @@ client writes have no policy and are revoked. Dashboard values include today's
 collection, current-month collection, current outstanding balance, students
 with dues, and cash/online current-month collection.
 
-Flutter's Fees tab provides student/cycle filtering, fee creation and editing,
-payment entry, remaining/status display, payment history and collection
-statistics. The dashboard surfaces a compact fee summary, and student details
-link directly to that student's fee history. See `supabase/tests/README.md` for
-backend isolation, validation and settlement coverage.
+Flutter's Fees tab provides student/cycle filtering, payment entry,
+remaining/status display, payment history and collection statistics; there is no
+manual Add Fee action. The dashboard surfaces a compact fee summary, and
+student details link directly to that student's fee history. See
+`supabase/tests/README.md` for backend isolation, validation and settlement
+coverage.
+
+## 15. Communication, Reports & Release (Phase 4)
+
+Messaging is an explicit owner-controlled handoff: the app creates an encoded
+`https://wa.me/<phone>?text=...` link for one student at a time. Recipient scopes
+are individual, selected students, all active students, students with pending
+fees, or active students in a selected batch. Templates cover fee reminders,
+payment confirmations, announcements and custom text with `{name}` and
+`{library}` substitutions. International phone normalization uses a user-editable
+calling code. A permanent UI notice explains that each prefilled draft must be
+reviewed and sent in WhatsApp; the app never sends bulk messages automatically.
+
+Reports are built from current-library rows selected through Supabase RLS and
+scoped again to the current `library_id`. Student/status, seat occupancy,
+batch-wise students, collections, pending balances, payment history and
+financial summaries support weekly, monthly, yearly and custom date ranges;
+batch filters apply to the relevant reports. CSV output quotes and escapes
+cells and neutralizes spreadsheet formula prefixes. A local PDF writer produces
+paginated reports; Android's system Save As picker lets the owner choose where
+to store a PDF or CSV.
+
+Migration `011_payment_idempotency.sql` gives each payment submission a unique
+request key. A retry with the same key and same payload returns the original
+payment; key reuse with changed details is rejected. The payment screen retains
+that request key for a retry after an uncertain network response.
+
+Production configuration accepts public Supabase values through build-time
+`--dart-define` settings. Android release signing uses a private, ignored
+`key.properties` and a user-managed upload keystore; neither credentials nor a
+keystore are committed. The Android application ID, signing key, production
+Supabase project and final release build still require owner-supplied setup.

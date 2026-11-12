@@ -1,0 +1,6 @@
+# Copy to android/key.properties (already gitignored) and replace with a
+# securely managed release keystore. Never commit the real file or keystore.
+storePassword=REPLACE_ME
+keyPassword=REPLACE_ME
+keyAlias=REPLACE_ME
+storeFile=/absolute/path/to/release-upload-key.jks

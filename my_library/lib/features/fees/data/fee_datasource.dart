@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:my_library/core/errors/failure_mapper.dart';
 import 'package:my_library/features/auth/data/supabase_client.dart';
 import 'package:my_library/features/fees/domain/fee_record.dart';
@@ -5,6 +7,16 @@ import 'package:my_library/features/fees/domain/fee_record.dart';
 class FeeDatasource {
   FeeDatasource(this._supabase);
   final SupabaseClient _supabase;
+
+  static String newPaymentRequestKey() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
 
   /// The three RLS-protected reads load one library's students, fees and
   /// payments. Aggregating locally avoids one RPC round-trip per student.
@@ -50,8 +62,8 @@ class FeeDatasource {
     on Object catch (error) { throw mapSupabaseError(error); }
   }
 
-  Future<void> recordPayment({required String libraryId, required String studentId, required String feeId, required double amount, required String method, required DateTime date, required String notes}) async {
-    try { await _supabase.client.rpc('record_payment', params: {'p_library_id': libraryId, 'p_student_id': studentId, 'p_fee_record_id': feeId, 'p_amount': amount, 'p_payment_method': method, 'p_payment_date': date.toIso8601String().substring(0,10), 'p_notes': notes}); }
+  Future<void> recordPayment({required String libraryId, required String studentId, required String feeId, required double amount, required String method, required DateTime date, required String notes, required String idempotencyKey}) async {
+    try { await _supabase.client.rpc('record_payment', params: {'p_library_id': libraryId, 'p_student_id': studentId, 'p_fee_record_id': feeId, 'p_amount': amount, 'p_payment_method': method, 'p_payment_date': date.toIso8601String().substring(0,10), 'p_notes': notes, 'p_idempotency_key': idempotencyKey}); }
     on Object catch (error) { throw mapSupabaseError(error); }
   }
 }

@@ -18,7 +18,7 @@ class App extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
 
     return MaterialApp.router(
-      title: 'my_library',
+      title: 'Library Manager',
       theme: AppTheme.light,
       routerConfig: router,
       builder: (context, child) {

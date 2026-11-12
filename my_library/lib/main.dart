@@ -17,9 +17,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
-    // Load environment variables from `.env` (dev) or environment (prod).
-    // `.env` is gitignored; `.env.example` documents the required keys.
-    await dotenv.load(fileName: '.env');
+    // Development normally loads the ignored `.env` file. Production builds
+    // may instead provide public Supabase config via --dart-define, so a
+    // missing local asset is allowed only for production builds.
+    try {
+      await dotenv.load(fileName: '.env');
+    } on Object {
+      if (!AppConfig.isProduction) rethrow;
+    }
 
     // Validate required configuration early so failures are obvious.
     AppConfig.assertConfigured();
@@ -61,7 +66,7 @@ class StartupErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'my_library',
+      title: 'Library Manager',
       theme: AppTheme.light,
       home: Scaffold(
         body: Center(
@@ -77,7 +82,7 @@ class StartupErrorApp extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Unable to start my_library',
+                  'Unable to start Library Manager',
                   style: Theme.of(context).textTheme.headlineSmall,
                   textAlign: TextAlign.center,
                 ),
