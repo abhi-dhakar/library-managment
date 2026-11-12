@@ -11,6 +11,7 @@ class FeeDatasource {
   Future<List<FeeRecord>> fetchLedger(String libraryId, {String? studentId, int? month, int? year}) async {
     try {
       final client = _supabase.client;
+      await client.rpc('ensure_monthly_fee_records', params: {'p_library_id': libraryId});
       final studentRows = await client.from('students').select('id, full_name').eq('library_id', libraryId);
       final names = {for (final s in studentRows) s['id'] as String: s['full_name'] as String? ?? 'Student'};
       final feeRows = await client.from('fee_records').select().eq('library_id', libraryId);
@@ -46,16 +47,6 @@ class FeeDatasource {
 
   Future<FeeOverview> overview(String libraryId) async {
     try { return FeeOverview.fromMap(Map<String,dynamic>.from(await _supabase.client.rpc('fee_overview', params: {'p_library_id': libraryId}) as Map)); }
-    on Object catch (error) { throw mapSupabaseError(error); }
-  }
-
-  Future<void> create({required String libraryId, required String studentId, required String type, required int month, required int year, required double amount, required DateTime date, required String notes}) async {
-    try { await _supabase.client.rpc('create_fee_record', params: {'p_library_id': libraryId, 'p_student_id': studentId, 'p_fee_type': type, 'p_billing_month': month, 'p_billing_year': year, 'p_amount': amount, 'p_fee_date': date.toIso8601String().substring(0,10), 'p_notes': notes}); }
-    on Object catch (error) { throw mapSupabaseError(error); }
-  }
-
-  Future<void> update({required String id, required String type, required int month, required int year, required double amount, required DateTime date, required String notes}) async {
-    try { await _supabase.client.rpc('update_fee_record', params: {'p_fee_record_id': id, 'p_fee_type': type, 'p_billing_month': month, 'p_billing_year': year, 'p_amount': amount, 'p_fee_date': date.toIso8601String().substring(0,10), 'p_notes': notes}); }
     on Object catch (error) { throw mapSupabaseError(error); }
   }
 

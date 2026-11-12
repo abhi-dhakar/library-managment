@@ -424,18 +424,11 @@ exists in the environment the app code was written in.
 
 ## 3.1 Fee Management
 
-- [x] Owner can add fee details for each student.
-- [x] Enter fee amount.
-- [x] Select fee type:
-  - Monthly Fee
-  - Admission Fee
-  - Other
-- [x] Select billing month and year.
-- [x] Select fee date.
-- [x] Set total fee amount.
-- [x] Add optional notes.
-- [x] View student-wise fee details.
-- [x] Edit fee details when required.
+- [x] Use the monthly fee and due day already entered when creating/editing a student.
+- [x] Create the current month's fee automatically when a student is created with a monthly fee.
+- [x] Generate missing monthly fee records from the student's join month through the current month, idempotently.
+- [x] Use the student's saved monthly amount and fee due day as each monthly record's amount and fee date.
+- [x] View student-wise fee details; no separate Add Fee or Edit Fee action is needed in the Fees screen.
 
 ## 3.2 Payment Collection
 
@@ -522,8 +515,8 @@ Create the following tables:
 
 ## 3.7 Acceptance Criteria
 
-- [x] Owner can add fee details for any student.
-- [x] Owner can record cash and online payments.
+- [x] Student monthly fee and due day automatically seed recurring monthly fee records; the Fees screen does not require manual fee creation.
+- [x] Owner can record cash and online payments against generated fee records.
 - [x] Owner can select payment month and date.
 - [x] Partial payments are supported.
 - [x] Remaining fees are calculated automatically.
@@ -531,7 +524,7 @@ Create the following tables:
 - [x] Dashboard displays correct collection and pending amounts.
 - [x] Each library can access only its own financial records.
 
-**Phase 3 Deliverable:** A simple and reliable fee management system where library owners can add student fees, record cash/online payments and track pending dues.
+**Phase 3 Deliverable:** A simple fee system that uses each student's saved monthly fee and due day to generate recurring dues, lets the owner record cash/online payments, and tracks pending balances. No separate Add Fee action is required.
 
 # Phase 4 — Communication, Reports & Flutter Release
 
@@ -874,15 +867,15 @@ Update this section as development proceeds.
 
 **Phase 4 — Communication, Reports & Flutter Release** (Phases 1–3 complete)
 
-Phase 3 implemented the fee ledger, separate append-only payment history,
-partial/full payment collection, fee status and balances, per-student month/year
-history and fee collection/dues summaries. Migration `009` adds isolated fee and
-payment tables, member-read RLS, trusted write RPCs and validation against
-cross-library IDs and overpayment. The Fees tab is linked from student details
-and the home dashboard.
+Phase 3 implements a fee ledger generated from each student's saved monthly
+fee and due day, separate append-only payment history, partial/full payments,
+per-student cycle history and fee summaries. Migrations `009`/`010` add isolated
+fee/payment tables, RLS, trusted RPCs, and automatic recurring monthly records.
+The Fees screen offers payment recording (not manual fee creation), and is
+linked from student details and the home dashboard.
 
 **Verification:** backend migrations and tests pass on PostgreSQL (8 suites /
-135 checks). Flutter code has not been compiled or tested: this environment has
+139 checks). Flutter code has not been compiled or tested: this environment has
 no Dart/Flutter toolchain. Run `flutter pub get && flutter analyze && flutter
 test` in `my_library/` before treating the client changes as shippable.
 

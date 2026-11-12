@@ -37,10 +37,13 @@ get wrong:
 - `library_overview` (Phase 2.6): seat counts, unique student counts,
   per-batch allocation and student counts, and the same authorisation as every
   other read (another library's owner and a `viewer` get nothing extra);
-- fees and payments (Phase 3): numeric fee records, fee editing cannot undercut
-  prior payments, cash/UPI/bank partial payments and settlement, overpayment
-  rejection, ledger history/status/month filtering, append-only payment rows,
-  RPC-only writes, cross-library ownership checks and fee dashboard summary.
+- fees and payments (Phase 3): numeric fee records, cash/UPI/bank partial
+  payments and settlement, overpayment rejection, ledger history/status/month
+  filtering, append-only payment rows, RPC-only writes, cross-library ownership,
+  and fee dashboard summary;
+- recurring dues (Phase 3): creating a student with a monthly fee and due day
+  seeds the current fee immediately; the ensure RPC fills previous cycles from
+  the join month and remains idempotent.
 
 Every statement runs as the `authenticated` role — never as the table owner —
 so Row Level Security is actually enforced, exactly as it is for the Flutter
@@ -57,7 +60,7 @@ python3 -m venv .venv
 Expected output:
 
 ```
-Applied 9 migrations: 001_initial_schema.sql, … , 009_phase3_fees_and_payments.sql
+Applied 10 migrations: 001_initial_schema.sql, … , 010_recurring_student_monthly_fees.sql
 PASS test_approval_gating
 PASS test_library_profile
 PASS test_batches
@@ -67,7 +70,7 @@ PASS test_cross_library_isolation
 PASS test_student_lifecycle
 PASS test_fees_and_payments
 
-135 checks passed.
+139 checks passed.
 ```
 
 The exit code is non-zero on the first failed check.

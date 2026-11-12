@@ -386,19 +386,26 @@ above (7 suites / 118 checks).
 ## 14. Fee & Payment Management (Phase 3)
 
 The Phase 3 finance ledger is isolated by `library_id` and keeps fees separate
-from the payment events that settle them. Migration
-`supabase/migrations/009_phase3_fees_and_payments.sql` creates:
+from the payment events that settle them. Migrations
+`009_phase3_fees_and_payments.sql` and `010_recurring_student_monthly_fees.sql` create:
 
 - `fee_records`: student, fee type (`Monthly`, `Admission`, `Other`), billing
   month/year, numeric(12,2) amount, fee date, notes and timestamps;
 - `payments`: library/student/fee references, numeric(12,2) amount, method
   (`Cash`, `UPI`, `Bank`), payment date, notes and creation timestamp.
 
+A new student with a configured `monthly_fee` gets the current billing cycle
+seeded in the student-insert transaction. Each cycle uses that saved amount and
+`fee_due_day` as its fee date. Before ledger/dashboard reads, an idempotent RPC
+fills any missed months from `joined_on` through the current cycle for active
+students. The Fees screen does not expose fee creation/editing; student details
+remain the source of the recurring fee amount and due day.
+
 A fee's paid amount is `sum(payments.amount)` and its remaining balance is
 `fee_records.amount - paid`; no floating-point balance is persisted. The ledger
-RPC returns the derived Paid / Partially Paid / Pending status and all payment
-history. Payment rows are append-only. Fee details may be edited, but the total
-cannot be reduced beneath payments already received.
+returns the derived Paid / Partially Paid / Pending status and all payment
+history. Payment rows are append-only. The backend retains a guarded fee update
+RPC, but the regular owner workflow records payments against generated dues.
 
 Trusted functions are `create_fee_record`, `update_fee_record`,
 `record_payment`, `student_fee_ledger`, and `fee_overview`. Writes verify the
