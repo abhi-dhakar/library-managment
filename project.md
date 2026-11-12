@@ -212,11 +212,22 @@ Use constraints to prevent duplicate or invalid owner-library relationships. Dec
 
 ## 2.1 Library profile and setup
 
-- [ ] View and edit library name and profile details.
-- [ ] Configure total seat capacity.
-- [ ] Configure library operating hours.
-- [ ] Configure fee defaults, if needed.
-- [ ] Display library information in the owner dashboard.
+- [x] View and edit library name and profile details.
+- [x] Configure total seat capacity.
+- [x] Configure library operating hours.
+- [x] Configure fee defaults, if needed.
+- [x] Display library information in the owner dashboard.
+
+Implemented in `supabase/migrations/005_phase2_library_profile.sql` (columns
+`address`, `contact_mobile`, `opening_time`, `closing_time`,
+`total_seat_capacity`, `default_monthly_fee`, `default_fee_due_day`; check
+constraints; `library_write_access()` / `is_library_owner()` helpers; an
+approved-staff UPDATE policy) and in
+`my_library/lib/features/library_profile/` (profile screen) plus
+`my_library/lib/features/dashboard/presentation/dashboard_page.dart`.
+Capacity is enforced when seats are created: the backend refuses to exceed
+`total_seat_capacity`. Fee defaults are stored now and used by the Phase 3
+ledger; money is `numeric(12,2)`, never a float.
 
 ## 2.2 Batch management
 
@@ -224,28 +235,37 @@ Do not hardcode only morning and evening batches. Allow owners to create and edi
 
 Batch fields:
 
-- [ ] Batch name (e.g. Morning, Evening).
-- [ ] Start time.
-- [ ] End time.
-- [ ] Active/inactive status.
-- [ ] Optional capacity or seat-availability rules.
+- [x] Batch name (e.g. Morning, Evening).
+- [x] Start time.
+- [x] End time.
+- [x] Active/inactive status.
+- [x] Optional capacity or seat-availability rules.
 
 Examples:
 
 - Morning: 06:00–12:00.
 - Evening: 14:00–22:00.
 
-Define clearly whether seats are shared between batches or permanently assigned. The seat allocation model must support the chosen policy without double-booking.
+**Seat policy decision (required by this section): seats are SHARED BETWEEN
+BATCHES, not permanently assigned to one student.** One student + one seat +
+one batch = one active allocation. Active batches in a library may not overlap
+in time (trigger `batches_prevent_time_overlap`), and a partial unique index
+allows only one active allocation per `(seat, batch)` and one per
+`(student, batch)`, so double-booking is impossible while the same chair can
+still serve a morning and an evening student. A seat may optionally be
+restricted to a single batch through `seats.batch_id`; otherwise every batch
+may use it. Implemented in `supabase/migrations/006_phase2_batches.sql` and
+`my_library/lib/features/batches/`.
 
 ## 2.3 Seat management
 
-- [ ] Create seats individually or generate seats in bulk.
-- [ ] Edit seat number/name.
-- [ ] Enable or disable a seat.
-- [ ] Allocate a seat to a student.
-- [ ] Release a seat when a student leaves or changes seat.
-- [ ] Filter seats by batch, if applicable.
-- [ ] Prevent overlapping or duplicate allocations according to the library's seat policy.
+- [x] Create seats individually or generate seats in bulk.
+- [x] Edit seat number/name.
+- [x] Enable or disable a seat.
+- [x] Allocate a seat to a student.
+- [x] Release a seat when a student leaves or changes seat.
+- [x] Filter seats by batch, if applicable.
+- [x] Prevent overlapping or duplicate allocations according to the library's seat policy.
 
 Suggested seat states:
 
@@ -258,16 +278,36 @@ Suggested seat states:
 
 The UI may use colors for these states, but always include readable labels and a legend.
 
+States are **derived** from `seats.is_active` and the seat's active
+allocations — never stored — so the matrix cannot disagree with the allocation
+history. `Reserved` is intentionally not enabled in Phase 2. Allocation,
+transfer and release only happen through the SECURITY DEFINER RPCs
+`allocate_seat`, `transfer_seat` and `release_seat`
+(`supabase/migrations/007_phase2_seats_and_allocations.sql`); clients have no
+write policy on `seat_allocations`. Bulk creation uses `generate_seats`, which
+skips labels that already exist and refuses to exceed the configured capacity.
+
 ## 2.4 Seat matrix
 
-- [ ] Display seats in a clear grid.
-- [ ] Show seat number and current state.
-- [ ] Filter by batch or seat status.
-- [ ] Tap a seat to view its allocation/student details.
-- [ ] Allocate, transfer or release a seat through validated actions.
-- [ ] Refresh the matrix after successful changes.
+- [x] Display seats in a clear grid.
+- [x] Show seat number and current state.
+- [x] Filter by batch or seat status.
+- [x] Tap a seat to view its allocation/student details.
+- [x] Allocate, transfer or release a seat through validated actions.
+- [x] Refresh the matrix after successful changes.
+
+Implemented in `my_library/lib/features/seats/presentation/`
+(`seat_matrix_page.dart`, `seats_page.dart`, `seat_details_sheet.dart`,
+`seat_allocation_sheet.dart`, `seat_transfer_sheet.dart`). The grid and the
+counts come from one `seat_matrix(library_id)` RPC call; the RPC re-checks that
+the caller is an approved member of that library. Every successful action
+reloads the matrix, so all screens show the same state.
 
 ## 2.5 Student management
+
+Not started. A **minimal** `students` table and a quick-add form inside the
+seat allocation sheet exist already, because a seat cannot be allocated
+without a student; the management screens below are still to be built.
 
 Student fields:
 
@@ -311,24 +351,30 @@ Define whether counts are unique students or allocations, especially if a studen
 
 ## 2.7 Phase 2 database additions
 
-- [ ] `batches`
-- [ ] `seats`
-- [ ] `students`
-- [ ] `seat_allocations` (recommended to preserve allocation history)
+- [x] `batches`
+- [x] `seats`
+- [x] `students` (minimal columns for allocation; extended by 2.5)
+- [x] `seat_allocations` (recommended to preserve allocation history)
 
 All library-specific tables must include `library_id` and have appropriate RLS policies. Validate seat ownership and student ownership on the backend; do not trust IDs sent by the client.
 
 ## 2.8 Phase 2 acceptance criteria
 
-- [ ] Owner can configure library capacity.
-- [ ] Owner can create and manage batches.
-- [ ] Owner can add, view, edit, search and deactivate students.
-- [ ] Owner can allocate and release seats.
-- [ ] Seat matrix accurately reflects current allocations.
-- [ ] The system prevents invalid or conflicting allocations.
-- [ ] One library cannot read or modify another library's records.
+- [x] Owner can configure library capacity.
+- [x] Owner can create and manage batches.
+- [ ] Owner can add, view, edit, search and deactivate students. *(2.5 — only quick-add from the allocation sheet exists today)*
+- [x] Owner can allocate and release seats.
+- [x] Seat matrix accurately reflects current allocations.
+- [x] The system prevents invalid or conflicting allocations.
+- [x] One library cannot read or modify another library's records.
+
+Cross-library isolation, approval enforcement and the allocation rules are
+covered by executable tests that run the real migrations against PostgreSQL:
+`supabase/tests/test_backend.py` (80 checks).
 
 **Phase 2 deliverable:** Complete student, batch and seat management in Flutter.
+Library setup, batches, seats and the seat matrix (2.1–2.4) are complete;
+2.5 students and 2.6 dashboard counts remain.
 
 ---
 
@@ -775,14 +821,22 @@ Update this section as development proceeds.
 | Phase | Project | Status | Completion date |
 |---|---|---|---|
 | Phase 1 — Foundation & Owner Onboarding | `my_library` | Complete | 2026-11-11 |
-| Phase 2 — Student & Seat Management | `my_library` | Not started | — |
+| Phase 2 — Student & Seat Management | `my_library` | In progress — 2.1–2.4 complete | — |
 | Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
 | Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
 | Phase 5 — Super Admin Website | `admin_library` | Not started | — |
 
 ### Current development phase
 
-**Phase 2 — Student & Seat Management** (Phase 1 complete)
+**Phase 2 — Student & Seat Management** (Phase 1 complete; 2.1–2.4 complete)
+
+Done in Phase 2 so far: library profile and setup (2.1), configurable batches
+(2.2), seat management (2.3) and the seat matrix (2.4), plus the `batches`,
+`seats`, `students` and `seat_allocations` tables with RLS and trusted RPCs.
+
+Next: **2.5 Student management** (search, filters, deactivate, transfer,
+fee fields) and **2.6 Dashboard overview** (active/inactive and batch-wise
+student counts), then Phase 3.
 
 Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
 

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 /// Singleton accessor to the configured Supabase client.
@@ -21,3 +22,11 @@ class SupabaseClient {
     return sb.Supabase.instance.client;
   }
 }
+
+/// Riverpod entry point to the configured client.
+///
+/// Feature datasources read this instead of touching the singleton, so tests
+/// can override it with a fake backend.
+final supabaseClientProvider = Provider<SupabaseClient>((ref) {
+  return SupabaseClient.instance;
+});
