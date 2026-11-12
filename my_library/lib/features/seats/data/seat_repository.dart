@@ -64,7 +64,7 @@ class SeatRepository {
     String? batchId,
   }) {
     if (count < 1 || count > maxBulkSeats) {
-      throw ValidationFailure(
+      throw const ValidationFailure(
         'Enter a number of seats between 1 and $maxBulkSeats.',
       );
     }

@@ -55,16 +55,16 @@ The platform will allow multiple independent library owners to manage their libr
 
 ## 1.1 Flutter project foundation
 
-- [ ] Set up the Flutter project and environment configuration.
-- [ ] Establish a scalable feature-first folder structure.
-- [ ] Integrate Supabase Flutter SDK.
-- [ ] Configure app routing and authentication-aware navigation.
-- [ ] Select and configure state management (Riverpod recommended).
-- [ ] Create reusable theme, typography, spacing and UI components.
-- [ ] Add loading, empty, error and offline states.
-- [ ] Add form validation and consistent error handling.
-- [ ] Separate development and production configuration.
-- [ ] Document setup and run instructions.
+- [x] Set up the Flutter project and environment configuration.
+- [x] Establish a scalable feature-first folder structure.
+- [x] Integrate Supabase Flutter SDK.
+- [x] Configure app routing and authentication-aware navigation.
+- [x] Select and configure state management (Riverpod recommended).
+- [x] Create reusable theme, typography, spacing and UI components.
+- [x] Add loading, empty, error and offline states.
+- [x] Add form validation and consistent error handling.
+- [x] Separate development and production configuration.
+- [x] Document setup and run instructions.
 
 Suggested feature-first structure:
 

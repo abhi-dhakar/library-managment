@@ -105,9 +105,7 @@ class StudentModel extends Equatable {
       'monthly_fee': monthlyFee,
       'fee_due_day': feeDueDay,
       'notes': notes.trim(),
-      'joined_on': joinedOn == null
-          ? null
-          : joinedOn!.toIso8601String().split('T').first,
+      'joined_on': joinedOn?.toIso8601String().split('T').first,
     };
   }
 

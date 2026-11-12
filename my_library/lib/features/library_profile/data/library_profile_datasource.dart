@@ -45,7 +45,7 @@ class LibraryProfileDatasource {
           .eq('id', libraryId);
       // Re-read so the UI shows exactly what the database stored (constraints
       // and triggers may have adjusted the row).
-      return fetch(libraryId);
+      return await fetch(libraryId);
     } on Object catch (error) {
       throw mapSupabaseError(error);
     }

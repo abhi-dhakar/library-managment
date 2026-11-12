@@ -25,12 +25,14 @@ class AppSnackBar {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(message),
+          content: Text(
+            message,
+            style: TextStyle(
+              color: isError ? scheme.onError : scheme.onInverseSurface,
+            ),
+          ),
           behavior: SnackBarBehavior.floating,
           backgroundColor: isError ? scheme.error : scheme.inverseSurface,
-          contentTextStyle: TextStyle(
-            color: isError ? scheme.onError : scheme.onInverseSurface,
-          ),
         ),
       );
   }
