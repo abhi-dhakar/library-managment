@@ -20,6 +20,7 @@ SQL Editor in the Supabase Dashboard):
 | `007_phase2_seats_and_allocations.sql` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations` tables, RLS, no-double-booking indexes, and the `allocate_seat` / `transfer_seat` / `release_seat` / `generate_seats` / `seat_matrix` RPCs. |
 | `008_phase2_students_and_dashboard.sql` | Phase 2.5/2.6: student departure bookkeeping (`deactivated_at`, `deactivation_reason` + the trigger that keeps them in sync with `status`), and the `deactivate_student` / `activate_student` / `transfer_student_batch` / `library_overview` RPCs. |
 | `009_phase3_fees_and_payments.sql` | Phase 3: numeric `fee_records` and append-only `payments`, approved-member RLS reads, validated trusted write RPCs, student fee ledger and fee dashboard summary. |
+| `010_recurring_student_monthly_fees.sql` | Generates monthly dues from each student’s saved `monthly_fee` / `fee_due_day` at creation and idempotently fills any missed billing cycles before fee/dashboard reads. |
 
 ### Apply via Supabase CLI
 
@@ -37,7 +38,7 @@ supabase db push
 ### Apply via SQL Editor
 
 Open the Supabase Dashboard → SQL Editor and paste each migration file in
-order (`001` … `009`), running them one at a time.
+order (`001` … `010`), running them one at a time.
 
 ## Google OAuth provider setup
 
@@ -145,9 +146,14 @@ Phase 2 functions:
 - `student_fee_ledger(...)` — returns each fee, its payment history, paid and
   remaining totals, and the derived Paid / Partially Paid / Pending status;
   accepts optional billing-month and year filters.
-- `fee_overview(p_library_id)` — today's and this month's collections, total
-  outstanding balances, number of students with dues, and cash/online monthly
-  collections.
+- `fee_overview(p_library_id)` — first ensures monthly dues exist, then returns
+  today's and this month's collections, total outstanding balances, number of
+  students with dues, and cash/online monthly collections.
+- `ensure_monthly_fee_records(p_library_id)` — idempotently creates each
+  active student's monthly fee from their `monthly_fee`, `fee_due_day` and
+  `joined_on`; insertion seeds the current month's fee immediately. Missed
+  cycles are filled on the next Fees/dashboard read, and inactive students
+  accrue no new dues.
 
 ## Row Level Security (RLS)
 
@@ -203,7 +209,7 @@ reactivation, and the status/bookkeeping trigger), the `library_overview`
 counts, and Phase 3 fee/payment validation, settlement, ledger, isolation and
 summary checks.
 
-Eight suites, 135 checks:
+Eight suites, 139 checks:
 
 | Suite | Covers |
 |-------|--------|
@@ -214,7 +220,7 @@ Eight suites, 135 checks:
 | `test_students_and_allocations` | allocation rules, double booking, transfer, release |
 | `test_cross_library_isolation` | one library cannot read or write another's rows |
 | `test_student_lifecycle` | Phase 2.5 fields and operations, and the 2.6 overview counts |
-| `test_fees_and_payments` | fee creation/edit safety, partial and full payments, ledger status/history/filtering, append-only writes, cross-library isolation and fee dashboard |
+| `test_fees_and_payments` | fee/payment safety and settlement, ledger/history/filtering, isolation/dashboard totals, automatic monthly generation from student fee/due day, catch-up and idempotency |
 
 All statements run as the `authenticated` role (never as the table owner), so
 RLS is genuinely enforced.

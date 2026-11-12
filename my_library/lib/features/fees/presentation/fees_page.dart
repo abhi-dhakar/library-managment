@@ -12,8 +12,6 @@ import 'package:my_library/core/widgets/stat_card.dart';
 import 'package:my_library/features/auth/domain/library_provider.dart';
 import 'package:my_library/features/fees/domain/fee_provider.dart';
 import 'package:my_library/features/fees/domain/fee_record.dart';
-import 'package:my_library/features/students/domain/student_model.dart';
-import 'package:my_library/features/students/domain/student_providers.dart';
 
 class FeesPage extends ConsumerStatefulWidget {
   const FeesPage({super.key, this.initialStudentId});
@@ -33,26 +31,6 @@ class _FeesPageState extends ConsumerState<FeesPage> {
   }
 
   void _reload() { ref.invalidate(feeLedgerProvider); ref.invalidate(feeOverviewProvider); }
-  Future<void> _add(List<StudentModel> students) async {
-    if (students.isEmpty) { AppSnackBar.showError(context, 'Add a student before creating a fee.'); return; }
-    final value = await showModalBottomSheet<_FeeInput>(context: context, isScrollControlled: true, useSafeArea: true,
-      builder: (_) => _FeeEditor(students: students, selectedStudentId: _studentId));
-    if (value == null || !mounted) return;
-    try {
-      await ref.read(feeDatasourceProvider).create(libraryId: ref.read(currentLibraryIdProvider), studentId: value.studentId!, type: value.type,
-        month: value.month, year: value.year, amount: value.amount, date: value.date, notes: value.notes);
-      _reload(); AppSnackBar.show(context, 'Fee added.');
-    } on Failure catch (e) { AppSnackBar.showError(context, e.userMessage); }
-  }
-  Future<void> _edit(FeeRecord record) async {
-    final value = await showModalBottomSheet<_FeeInput>(context: context, isScrollControlled: true, useSafeArea: true,
-      builder: (_) => _FeeEditor(existing: record));
-    if (value == null || !mounted) return;
-    try {
-      await ref.read(feeDatasourceProvider).update(id: record.id, type: value.type, month: value.month, year: value.year, amount: value.amount, date: value.date, notes: value.notes);
-      _reload(); AppSnackBar.show(context, 'Fee details updated.');
-    } on Failure catch (e) { AppSnackBar.showError(context, e.userMessage); }
-  }
   Future<void> _pay(FeeRecord record) async {
     final value = await showModalBottomSheet<_PaymentInput>(context: context, isScrollControlled: true, useSafeArea: true,
       builder: (_) => _PaymentEditor(record: record));
@@ -66,11 +44,11 @@ class _FeesPageState extends ConsumerState<FeesPage> {
 
   @override Widget build(BuildContext context) {
     final ledger = ref.watch(feeLedgerProvider), overview = ref.watch(feeOverviewProvider);
-    final directory = ref.watch(studentDirectoryProvider);
-    final allStudents = directory.students;
+    final studentNames = <String, String>{
+      for (final record in ledger.asData?.value ?? const <FeeRecord>[]) record.studentId: record.studentName,
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Fees & Payments'), actions: [IconButton(onPressed: _reload, icon: const Icon(Icons.refresh), tooltip: 'Refresh')]),
-      floatingActionButton: FloatingActionButton.extended(onPressed: () => _add(allStudents), icon: const Icon(Icons.add), label: const Text('Add fee')),
       body: RefreshIndicator(onRefresh: () async => _reload(), child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
         overview.when(data: (stats) => Wrap(spacing: 10, runSpacing: 10, children: [
           _stat('Today', stats.today, Icons.today), _stat('This month', stats.month, Icons.calendar_month),
@@ -80,7 +58,12 @@ class _FeesPageState extends ConsumerState<FeesPage> {
         ]), error: (e, _) => Text('Fee summary unavailable: $e'), loading: () => const LinearProgressIndicator()),
         const SizedBox(height: 18),
         Row(children: [Expanded(child: DropdownButtonFormField<String?>(value: _studentId, isExpanded: true, decoration: const InputDecoration(labelText: 'Student'),
-          items: [const DropdownMenuItem<String?>(value: null, child: Text('All students')), ...allStudents.map((s) => DropdownMenuItem<String?>(value: s.id, child: Text(s.fullName, overflow: TextOverflow.ellipsis)))],
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('All students')),
+            if (_studentId != null && !studentNames.containsKey(_studentId))
+              DropdownMenuItem<String?>(value: _studentId, child: const Text('Selected student')),
+            ...studentNames.entries.map((s) => DropdownMenuItem<String?>(value: s.key, child: Text(s.value, overflow: TextOverflow.ellipsis))),
+          ],
           onChanged: (v) => setState(() => _studentId = v))), const SizedBox(width: 8),
           Expanded(child: DropdownButtonFormField<int?>(value: _month, decoration: const InputDecoration(labelText: 'Month'),
             items: [const DropdownMenuItem<int?>(value: null, child: Text('All months')), ...List.generate(12, (i) => DropdownMenuItem<int?>(value: i + 1, child: Text(DateFormat.MMMM().format(DateTime(2020, i + 1)))))],
@@ -92,8 +75,8 @@ class _FeesPageState extends ConsumerState<FeesPage> {
         const SizedBox(height: 12),
         ledger.when(data: (records) {
           final visible = records.where((r) => (_studentId == null || r.studentId == _studentId) && (_month == null || r.month == _month) && (_year == null || r.year == _year)).toList();
-          if (visible.isEmpty) return const Padding(padding: EdgeInsets.only(top: 48), child: EmptyState(title: 'No fee records', subtitle: 'Add a fee to start tracking dues.', icon: Icons.receipt_long));
-          return Column(children: visible.map((r) => _FeeCard(record: r, onEdit: () => _edit(r), onPay: () => _pay(r))).toList());
+          if (visible.isEmpty) return const Padding(padding: EdgeInsets.only(top: 48), child: EmptyState(title: 'No fee records', subtitle: 'Monthly dues are generated from each student’s saved fee and due day.', icon: Icons.receipt_long));
+          return Column(children: visible.map((r) => _FeeCard(record: r, onPay: () => _pay(r))).toList());
         }, error: (e, _) => ErrorState(message: e.toString(), onRetry: _reload), loading: () => const LoadingState()),
       ])),
     );
@@ -103,8 +86,8 @@ class _FeesPageState extends ConsumerState<FeesPage> {
 }
 
 class _FeeCard extends StatelessWidget {
-  const _FeeCard({required this.record, required this.onEdit, required this.onPay});
-  final FeeRecord record; final VoidCallback onEdit, onPay;
+  const _FeeCard({required this.record, required this.onPay});
+  final FeeRecord record; final VoidCallback onPay;
   @override Widget build(BuildContext context) {
     final theme = Theme.of(context); final date = DateFormat.yMMMd().format(record.date);
     final statusColor = record.remaining == 0 ? Colors.green : record.paid > 0 ? Colors.orange : theme.colorScheme.error;
@@ -122,38 +105,14 @@ class _FeeCard extends StatelessWidget {
         if (record.payments.isEmpty) const Align(alignment: Alignment.centerLeft, child: Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No payments yet.')))
         else ...record.payments.map((p) => ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.check_circle_outline),
           title: Text('${MoneyFormat.amount(p.amount)} · ${p.method}'), subtitle: Text('${DateFormat.yMMMd().format(p.date)}${p.notes.isEmpty ? '' : ' · ${p.notes}'}'))),
-        Row(mainAxisAlignment: MainAxisAlignment.end, children: [TextButton.icon(onPressed: onEdit, icon: const Icon(Icons.edit_outlined), label: const Text('Edit fee')),
-          if (record.remaining > 0) FilledButton.tonalIcon(onPressed: onPay, icon: const Icon(Icons.add_card), label: const Text('Record payment'))]),
+        if (record.remaining > 0) Align(alignment: Alignment.centerRight, child: FilledButton.tonalIcon(onPressed: onPay, icon: const Icon(Icons.add_card), label: const Text('Record payment'))),
       ],
     ));
   }
   Widget _line(String label, double value, {bool emphasized = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Expanded(child: Text(label, style: emphasized ? const TextStyle(fontWeight: FontWeight.bold) : null)), Text(MoneyFormat.amount(value), style: emphasized ? const TextStyle(fontWeight: FontWeight.bold) : null)]));
 }
 
-class _FeeInput { const _FeeInput(this.studentId, this.type, this.month, this.year, this.amount, this.date, this.notes); final String? studentId; final String type; final int month, year; final double amount; final DateTime date; final String notes; }
 class _PaymentInput { const _PaymentInput(this.amount, this.method, this.date, this.notes); final double amount; final String method; final DateTime date; final String notes; }
-
-class _FeeEditor extends StatefulWidget {
-  const _FeeEditor({this.students = const [], this.selectedStudentId, this.existing});
-  final List<StudentModel> students; final String? selectedStudentId; final FeeRecord? existing;
-  @override State<_FeeEditor> createState() => _FeeEditorState();
-}
-class _FeeEditorState extends State<_FeeEditor> {
-  final _form = GlobalKey<FormState>(); late final TextEditingController _amount, _notes;
-  String? _student; String _type = 'Monthly'; late int _month, _year; late DateTime _date;
-  @override void initState() { super.initState(); final r=widget.existing; _amount=TextEditingController(text: r?.amount.toStringAsFixed(2)); _notes=TextEditingController(text:r?.notes ?? ''); _student=widget.selectedStudentId ?? (widget.students.isEmpty?null:widget.students.first.id); _type=r?.type ?? 'Monthly'; _month=r?.month ?? DateTime.now().month; _year=r?.year ?? DateTime.now().year; _date=r?.date ?? DateTime.now(); }
-  @override void dispose(){_amount.dispose();_notes.dispose();super.dispose();}
-  @override Widget build(BuildContext context) => Padding(padding: EdgeInsets.only(left:20,right:20,top:20,bottom:MediaQuery.viewInsetsOf(context).bottom+20), child: SingleChildScrollView(child: Form(key:_form, child: Column(crossAxisAlignment:CrossAxisAlignment.stretch,mainAxisSize:MainAxisSize.min,children:[
-    Text(widget.existing == null ? 'Add fee' : 'Edit fee', style: Theme.of(context).textTheme.titleLarge), const SizedBox(height:16),
-    if(widget.existing==null) ...[DropdownButtonFormField<String>(value:_student, decoration:const InputDecoration(labelText:'Student'), items:widget.students.map((s)=>DropdownMenuItem(value:s.id,child:Text('${s.fullName} · ${s.mobile}',overflow:TextOverflow.ellipsis))).toList(),onChanged:(v)=>setState(()=>_student=v)),const SizedBox(height:12)],
-    DropdownButtonFormField<String>(value:_type,decoration:const InputDecoration(labelText:'Fee type'),items:['Monthly','Admission','Other'].map((v)=>DropdownMenuItem(value:v,child:Text(v))).toList(),onChanged:(v)=>setState(()=>_type=v ?? 'Monthly')),
-    const SizedBox(height:12), Row(children:[Expanded(child:DropdownButtonFormField<int>(value:_month,decoration:const InputDecoration(labelText:'Billing month'),items:List.generate(12,(i)=>DropdownMenuItem(value:i+1,child:Text(DateFormat.MMMM().format(DateTime(2020,i+1))))),onChanged:(v)=>setState(()=>_month=v ?? _month))),const SizedBox(width:10),Expanded(child:TextFormField(initialValue:'$_year',decoration:const InputDecoration(labelText:'Billing year'),keyboardType:TextInputType.number,validator:(v)=>int.tryParse(v ?? '')==null?'Enter year':null,onChanged:(v){final n=int.tryParse(v);if(n!=null)_year=n;}))]),
-    const SizedBox(height:12),TextFormField(controller:_amount,decoration:const InputDecoration(labelText:'Fee amount (₹)'),keyboardType:const TextInputType.numberWithOptions(decimal:true),validator:(v){final n=double.tryParse(v ?? '');return n==null||n<=0?'Enter an amount greater than zero':null;}),
-    const SizedBox(height:12),OutlinedButton.icon(onPressed:() async {final d=await showDatePicker(context:context,initialDate:_date,firstDate:DateTime(2000),lastDate:DateTime(2200));if(d!=null)setState(()=>_date=d);},icon:const Icon(Icons.event),label:Text('Fee date: ${DateFormat.yMMMd().format(_date)}')),
-    const SizedBox(height:12),TextFormField(controller:_notes,decoration:const InputDecoration(labelText:'Notes (optional)'),maxLines:2),const SizedBox(height:18),
-    AppButton(child:Text(widget.existing==null?'Save fee':'Update fee'),onPressed:(){if(!_form.currentState!.validate())return;final amount=double.parse(_amount.text);Navigator.pop(context,_FeeInput(_student,_type,_month,_year,amount,_date,_notes.text.trim()));}),
-  ]))));
-}
 
 class _PaymentEditor extends StatefulWidget { const _PaymentEditor({required this.record}); final FeeRecord record; @override State<_PaymentEditor> createState()=>_PaymentEditorState(); }
 class _PaymentEditorState extends State<_PaymentEditor>{final _form=GlobalKey<FormState>();final _amount=TextEditingController();final _notes=TextEditingController();String _method='Cash';DateTime _date=DateTime.now();@override void dispose(){_amount.dispose();_notes.dispose();super.dispose();}

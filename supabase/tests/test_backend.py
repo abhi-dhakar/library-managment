@@ -1329,6 +1329,25 @@ def test_fees_and_payments(f: Fixture) -> None:
     check("fee dashboard pending total is zero after settlement", float(dashboard["total_pending"]) == 0)
     check("fee dashboard collection and cash/online totals reconcile", float(dashboard["today_collection"]) == 1200 and float(dashboard["month_collection"]) == 1200 and float(dashboard["cash_collection"]) == 300 and float(dashboard["online_collection"]) == 900)
 
+    recurring_owner = create_auth_user(f.uri, "recurring@example.com", "Recurring Owner")
+    recurring_conn = connect_as(f.uri, recurring_owner)
+    recurring_library = f.register(recurring_conn, "Recurring Fee Library")
+    f.approve(recurring_library, recurring_owner)
+    recurring_student = rows(recurring_conn,
+        "insert into public.students (library_id, full_name, mobile, joined_on, monthly_fee, fee_due_day) "
+        "values (%s, 'Recurring Fee Student', '98765000992', current_date - interval '2 months', 1500.00, 17) returning id",
+        (recurring_library,))[0][0]
+    expected_cycles = rows(recurring_conn,
+        "select (extract(year from age(date_trunc('month', current_date), date_trunc('month', current_date - interval '2 months'))) * 12 + extract(month from age(date_trunc('month', current_date), date_trunc('month', current_date - interval '2 months'))))::integer + 1")[0][0]
+    current_due = rows(recurring_conn,
+        "select amount, fee_date from public.fee_records where student_id=%s and fee_type='Monthly' and billing_month=extract(month from current_date)::integer and billing_year=extract(year from current_date)::integer",
+        (recurring_student,))[0]
+    check("student creation immediately seeds the current monthly fee and due day", float(current_due[0]) == 1500 and current_due[1].day == 17)
+    generated = rpc(recurring_conn, "select public.ensure_monthly_fee_records(%s)", (recurring_library,))
+    check("monthly dues fill earlier months from the join month", generated["created_count"] == expected_cycles - 1)
+    repeated = rpc(recurring_conn, "select public.ensure_monthly_fee_records(%s)", (recurring_library,))
+    check("monthly fee generation is idempotent", repeated["created_count"] == 0 and rows(recurring_conn, "select count(*) from public.fee_records where student_id=%s and fee_type='Monthly'", (recurring_student,))[0][0] == expected_cycles)
+
 
 def main() -> int:
     uri = start_postgres()
