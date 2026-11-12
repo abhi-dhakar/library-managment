@@ -420,113 +420,118 @@ exists in the environment the app code was written in.
 # Phase 3 — Fee & Payment Management
 
 **Project:** `my_library`  
-**Goal:** Track fee obligations, collect payments, generate receipts and report outstanding dues.
+**Goal:** Allow library owners to manage student fees, record payments and track pending amounts through a simple interface.
 
-## 3.1 Fee configuration and ledger
+## 3.1 Fee Management
 
-For each student, support:
+- [ ] Owner can add fee details for each student.
+- [ ] Enter fee amount.
+- [ ] Select fee type:
+  - Monthly Fee
+  - Admission Fee
+  - Other
+- [ ] Select billing month and year.
+- [ ] Select fee date.
+- [ ] Set total fee amount.
+- [ ] Add optional notes.
+- [ ] View student-wise fee details.
+- [ ] Edit fee details when required.
 
-- [ ] Monthly fee.
-- [ ] Billing period.
-- [ ] Fee due date.
-- [ ] Discounts or adjustments, if permitted.
-- [ ] Total amount due.
+## 3.2 Payment Collection
+
+- [ ] Owner can record a student's payment.
+- [ ] Enter payment amount.
+- [ ] Select payment method:
+  - Cash
+  - Online (UPI, Bank Transfer, etc.)
+- [ ] Select payment date.
+- [ ] Select the month for which payment is made.
+- [ ] Add optional payment notes.
+- [ ] Support full and partial payments.
+- [ ] Allow multiple payments for the same month.
+
+## 3.3 Fee Status
+
+Automatically calculate and display:
+
+- [ ] Total fee amount.
 - [ ] Total amount paid.
-- [ ] Outstanding balance.
-- [ ] Next due date.
-- [ ] Student-wise fee history.
+- [ ] Remaining amount.
+- [ ] Payment status:
+  - Paid
+  - Partially Paid
+  - Pending
 
-Clearly distinguish a fee charge from a payment. A fee obligation should not be treated as money received.
+## 3.4 Student Fee History
 
-## 3.2 Payment collection
+- [ ] View all fee records of a student.
+- [ ] View payment history.
+- [ ] Show payment amount, method and date.
+- [ ] Filter records by month and year.
+- [ ] Clearly display pending amounts.
 
-Payment methods:
+## 3.5 Fee Dashboard
 
-- [ ] Cash.
-- [ ] UPI (recorded manually in the first version).
-- [ ] Other/manual method, if enabled.
-
-Payment scenarios:
-
-- [ ] Full payment.
-- [ ] Partial payment.
-- [ ] Advance payment.
-- [ ] Payment against an outstanding fee.
-- [ ] Discount or fee adjustment.
-- [ ] Correction through a reversal/adjustment record.
-
-For the initial version, recording a UPI payment is not the same as verifying it through a payment gateway. Do not display a payment as gateway-verified unless a real provider integration confirms it.
-
-## 3.3 Transaction safety
-
-- [ ] Every successful collection creates a separate payment record.
-- [ ] Do not overwrite or delete historical payments to correct mistakes.
-- [ ] Use a database transaction or trusted backend function to record a payment and update related ledger state consistently.
-- [ ] Prevent accidental duplicate submissions with an idempotency strategy.
-- [ ] Store who recorded the payment and when.
-- [ ] Keep an audit trail for reversals and adjustments.
-
-## 3.4 Receipt generation
-
-Receipt details:
-
-- [ ] Library name and available contact details.
-- [ ] Unique receipt number.
-- [ ] Student name and mobile.
-- [ ] Seat and batch, where applicable.
-- [ ] Payment date and time.
-- [ ] Payment method.
-- [ ] Amount received.
-- [ ] Billing period or fee reference.
-- [ ] Previous outstanding amount.
-- [ ] Remaining outstanding amount.
-- [ ] Optional notes.
-
-Receipt actions:
-
-- [ ] Preview receipt.
-- [ ] Generate/download PDF.
-- [ ] Share receipt using the device share sheet.
-- [ ] Open WhatsApp with a prefilled receipt message or receipt link.
-- [ ] View receipt history.
-
-## 3.5 Financial dashboard and reports
+Display simple fee statistics:
 
 - [ ] Today's collection.
-- [ ] Weekly collection.
-- [ ] Monthly collection.
-- [ ] Yearly collection.
+- [ ] This month's collection.
+- [ ] Total pending fees.
+- [ ] Total students with pending fees.
 - [ ] Cash collection.
-- [ ] UPI-recorded collection.
-- [ ] Total outstanding fees.
-- [ ] Student-wise payment history.
-- [ ] Pending dues list.
-- [ ] Date-range filter.
+- [ ] Online collection.
 
-Use the library's configured timezone for report boundaries. Define whether weekly reports start on Monday or another configured day.
+## 3.6 Database Requirements
 
-## 3.6 Phase 3 database additions
+Create the following tables:
 
-- [ ] `fee_records` or `fee_charges`
-- [ ] `payments`
-- [ ] `payment_adjustments` / reversal records
-- [ ] `receipts`
+### `fee_records`
 
-Store monetary values using an appropriate fixed-precision numeric type, not floating-point values. Store currency explicitly if the platform may support more than one currency in the future.
+| Column | Description |
+|---|---|
+| id | Unique fee record ID |
+| library_id | Library reference |
+| student_id | Student reference |
+| fee_type | Monthly, Admission, Other |
+| billing_month | Fee month |
+| billing_year | Fee year |
+| amount | Total fee amount |
+| fee_date | Fee creation date |
+| notes | Optional notes |
+| created_at | Record creation timestamp |
 
-## 3.7 Phase 3 acceptance criteria
+### `payments`
 
-- [ ] Owner can see each student's fee balance.
-- [ ] Owner can record full, partial and advance payments.
-- [ ] Payment history remains auditable.
-- [ ] Receipt numbers are unique within the defined scope.
-- [ ] Receipt totals and remaining balances are correct.
-- [ ] Weekly and monthly reports match the underlying transactions.
-- [ ] A library cannot access another library's financial records.
+| Column | Description |
+|---|---|
+| id | Unique payment ID |
+| library_id | Library reference |
+| student_id | Student reference |
+| fee_record_id | Related fee record |
+| amount | Amount received |
+| payment_method | Cash or Online |
+| payment_date | Payment date |
+| notes | Optional payment notes |
+| created_at | Record creation timestamp |
 
-**Phase 3 deliverable:** A reliable fee ledger, payment collection workflow, receipts and financial reporting.
+**Database Rules:**
+- Use `NUMERIC` for monetary values instead of floating-point types.
+- Keep fee records and payment records separate.
+- Calculate remaining fees automatically.
+- Ensure each library can access only its own financial records.
 
----
+## 3.7 Acceptance Criteria
+
+- [ ] Owner can add fee details for any student.
+- [ ] Owner can record cash and online payments.
+- [ ] Owner can select payment month and date.
+- [ ] Partial payments are supported.
+- [ ] Remaining fees are calculated automatically.
+- [ ] Owner can view complete student-wise fee history.
+- [ ] Dashboard displays correct collection and pending amounts.
+- [ ] Each library can access only its own financial records.
+
+**Phase 3 Deliverable:** A simple and reliable fee management system where library owners can add student fees, record cash/online payments and track pending dues.
 
 # Phase 4 — Communication, Reports & Flutter Release
 
