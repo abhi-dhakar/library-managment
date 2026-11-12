@@ -382,3 +382,36 @@ above (7 suites / 118 checks).
 - Fee ledger, payments, receipts, messaging, reports — Phases 3–4.
 - Automated WhatsApp delivery — click-to-chat handoff only (Phase 4).
 - Book inventory / issuing / returning — outside product scope.
+
+## 14. Fee & Payment Management (Phase 3)
+
+The Phase 3 finance ledger is isolated by `library_id` and keeps fees separate
+from the payment events that settle them. Migration
+`supabase/migrations/009_phase3_fees_and_payments.sql` creates:
+
+- `fee_records`: student, fee type (`Monthly`, `Admission`, `Other`), billing
+  month/year, numeric(12,2) amount, fee date, notes and timestamps;
+- `payments`: library/student/fee references, numeric(12,2) amount, method
+  (`Cash`, `UPI`, `Bank`), payment date, notes and creation timestamp.
+
+A fee's paid amount is `sum(payments.amount)` and its remaining balance is
+`fee_records.amount - paid`; no floating-point balance is persisted. The ledger
+RPC returns the derived Paid / Partially Paid / Pending status and all payment
+history. Payment rows are append-only. Fee details may be edited, but the total
+cannot be reduced beneath payments already received.
+
+Trusted functions are `create_fee_record`, `update_fee_record`,
+`record_payment`, `student_fee_ledger`, and `fee_overview`. Writes verify the
+approved owner/staff's library access and re-validate student, fee and library
+ownership inside Postgres. `record_payment` serializes payments on the fee row
+before checking the remaining balance, preventing concurrent overpayment.
+RLS permits approved same-library members to read fee and payment rows; direct
+client writes have no policy and are revoked. Dashboard values include today's
+collection, current-month collection, current outstanding balance, students
+with dues, and cash/online current-month collection.
+
+Flutter's Fees tab provides student/cycle filtering, fee creation and editing,
+payment entry, remaining/status display, payment history and collection
+statistics. The dashboard surfaces a compact fee summary, and student details
+link directly to that student's fee history. See `supabase/tests/README.md` for
+backend isolation, validation and settlement coverage.

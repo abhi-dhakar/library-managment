@@ -424,62 +424,62 @@ exists in the environment the app code was written in.
 
 ## 3.1 Fee Management
 
-- [ ] Owner can add fee details for each student.
-- [ ] Enter fee amount.
-- [ ] Select fee type:
+- [x] Owner can add fee details for each student.
+- [x] Enter fee amount.
+- [x] Select fee type:
   - Monthly Fee
   - Admission Fee
   - Other
-- [ ] Select billing month and year.
-- [ ] Select fee date.
-- [ ] Set total fee amount.
-- [ ] Add optional notes.
-- [ ] View student-wise fee details.
-- [ ] Edit fee details when required.
+- [x] Select billing month and year.
+- [x] Select fee date.
+- [x] Set total fee amount.
+- [x] Add optional notes.
+- [x] View student-wise fee details.
+- [x] Edit fee details when required.
 
 ## 3.2 Payment Collection
 
-- [ ] Owner can record a student's payment.
-- [ ] Enter payment amount.
-- [ ] Select payment method:
+- [x] Owner can record a student's payment.
+- [x] Enter payment amount.
+- [x] Select payment method:
   - Cash
   - Online (UPI, Bank Transfer, etc.)
-- [ ] Select payment date.
-- [ ] Select the month for which payment is made.
-- [ ] Add optional payment notes.
-- [ ] Support full and partial payments.
-- [ ] Allow multiple payments for the same month.
+- [x] Select payment date.
+- [x] Select the month for which payment is made.
+- [x] Add optional payment notes.
+- [x] Support full and partial payments.
+- [x] Allow multiple payments for the same month.
 
 ## 3.3 Fee Status
 
 Automatically calculate and display:
 
-- [ ] Total fee amount.
-- [ ] Total amount paid.
-- [ ] Remaining amount.
-- [ ] Payment status:
+- [x] Total fee amount.
+- [x] Total amount paid.
+- [x] Remaining amount.
+- [x] Payment status:
   - Paid
   - Partially Paid
   - Pending
 
 ## 3.4 Student Fee History
 
-- [ ] View all fee records of a student.
-- [ ] View payment history.
-- [ ] Show payment amount, method and date.
-- [ ] Filter records by month and year.
-- [ ] Clearly display pending amounts.
+- [x] View all fee records of a student.
+- [x] View payment history.
+- [x] Show payment amount, method and date.
+- [x] Filter records by month and year.
+- [x] Clearly display pending amounts.
 
 ## 3.5 Fee Dashboard
 
 Display simple fee statistics:
 
-- [ ] Today's collection.
-- [ ] This month's collection.
-- [ ] Total pending fees.
-- [ ] Total students with pending fees.
-- [ ] Cash collection.
-- [ ] Online collection.
+- [x] Today's collection.
+- [x] This month's collection.
+- [x] Total pending fees.
+- [x] Total students with pending fees.
+- [x] Cash collection.
+- [x] Online collection.
 
 ## 3.6 Database Requirements
 
@@ -522,14 +522,14 @@ Create the following tables:
 
 ## 3.7 Acceptance Criteria
 
-- [ ] Owner can add fee details for any student.
-- [ ] Owner can record cash and online payments.
-- [ ] Owner can select payment month and date.
-- [ ] Partial payments are supported.
-- [ ] Remaining fees are calculated automatically.
-- [ ] Owner can view complete student-wise fee history.
-- [ ] Dashboard displays correct collection and pending amounts.
-- [ ] Each library can access only its own financial records.
+- [x] Owner can add fee details for any student.
+- [x] Owner can record cash and online payments.
+- [x] Owner can select payment month and date.
+- [x] Partial payments are supported.
+- [x] Remaining fees are calculated automatically.
+- [x] Owner can view complete student-wise fee history.
+- [x] Dashboard displays correct collection and pending amounts.
+- [x] Each library can access only its own financial records.
 
 **Phase 3 Deliverable:** A simple and reliable fee management system where library owners can add student fees, record cash/online payments and track pending dues.
 
@@ -866,29 +866,27 @@ Update this section as development proceeds.
 |---|---|---|---|
 | Phase 1 — Foundation & Owner Onboarding | `my_library` | Complete | 2026-11-11 |
 | Phase 2 — Student & Seat Management | `my_library` | Complete — 2.1–2.6 (Flutter not yet compiled locally) | 2026-11-12 |
-| Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
+| Phase 3 — Fee & Payment Management | `my_library` | Complete — backend verified; Flutter not compiled locally | 2026-11-12 |
 | Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
 | Phase 5 — Super Admin Website | `admin_library` | Not started | — |
 
 ### Current development phase
 
-**Phase 3 — Fee & Payment Management** (Phases 1 and 2 complete)
+**Phase 4 — Communication, Reports & Flutter Release** (Phases 1–3 complete)
 
-Done in Phase 2: library profile and setup (2.1), configurable batches (2.2),
-seat management (2.3), the seat matrix (2.4), student management (2.5) and the
-dashboard overview (2.6), plus the `batches`, `seats`, `students` and
-`seat_allocations` tables with RLS and trusted RPCs.
+Phase 3 implemented the fee ledger, separate append-only payment history,
+partial/full payment collection, fee status and balances, per-student month/year
+history and fee collection/dues summaries. Migration `009` adds isolated fee and
+payment tables, member-read RLS, trusted write RPCs and validation against
+cross-library IDs and overpayment. The Fees tab is linked from student details
+and the home dashboard.
 
-**Not yet verified:** the Flutter app has never been compiled — the
-environment it was written in has no Dart/Flutter toolchain. Run
-`flutter pub get && flutter analyze && flutter test` in `my_library/` before
-treating Phase 2 as shippable. The SQL side *is* verified: the migrations run
-against a real PostgreSQL 16 with RLS enforced
-(`supabase/tests/test_backend.py`, 7 suites / 118 checks).
+**Verification:** backend migrations and tests pass on PostgreSQL (8 suites /
+135 checks). Flutter code has not been compiled or tested: this environment has
+no Dart/Flutter toolchain. Run `flutter pub get && flutter analyze && flutter
+test` in `my_library/` before treating the client changes as shippable.
 
-Next: **Phase 3** (fee plans, fee ledger, payments, receipts, outstanding-dues
-reports), building on the `monthly_fee` / `fee_due_day` fields and the
-append-only `seat_allocations` history that Phase 2 already keeps.
+Next: Phase 4 — communication, reports and Flutter release work.
 
 Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
 
