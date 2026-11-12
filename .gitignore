@@ -40,3 +40,7 @@ captures/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+# Python (supabase/tests backend harness)
+__pycache__/
+*.py[cod]
+.venv/
