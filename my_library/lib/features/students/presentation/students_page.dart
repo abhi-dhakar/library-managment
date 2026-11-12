@@ -10,10 +10,9 @@ import 'package:my_library/features/students/domain/student_model.dart';
 import 'package:my_library/features/students/domain/student_providers.dart';
 import 'package:my_library/features/students/presentation/student_details_sheet.dart';
 import 'package:my_library/features/students/presentation/student_form_sheet.dart';
-import 'package:my_library/features/students/presentation/widgets/student_filters.dart';
 
 /// Student management (Phase 2.5): add, view a profile, edit, search by name
-/// or mobile, filter by batch / seat / status, activate or deactivate, and
+/// or mobile, filter by batch / status, activate or deactivate, and
 /// transfer to another batch or seat.
 ///
 /// Departures are deactivations: a student is never deleted, so their seat
@@ -32,6 +31,28 @@ class StudentsPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Students'),
+        // ── Search bar pinned inside the AppBar ──
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              decoration: InputDecoration(
+                hintText: 'Search by name or mobile',
+                prefixIcon: const Icon(Icons.search_rounded),
+                filled: true,
+                fillColor: theme.colorScheme.surfaceContainerHighest,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                isDense: true,
+              ),
+              onChanged: notifier.setQuery,
+            ),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -51,22 +72,41 @@ class StudentsPage extends ConsumerWidget {
           child: ListView(
             padding: EdgeInsets.zero,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: StudentFilters(
-                  batches: batches,
-                  seatOptions: occupiedSeatOptions(state.allocationsByStudent),
-                  selectedBatchId: state.batchFilter,
-                  selectedSeatId: state.seatFilter,
-                  selectedStatus: state.statusFilter,
-                  onQueryChanged: notifier.setQuery,
-                  onBatchChanged: notifier.setBatchFilter,
-                  onSeatChanged: notifier.setSeatFilter,
-                  onStatusChanged: notifier.setStatusFilter,
+              // ── Batch pills – horizontal scroll ──
+              SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  itemCount: batches.length + 1, // +1 for "All"
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      final isSelected = state.batchFilter == null;
+                      return ChoiceChip(
+                        label: const Text('All'),
+                        selected: isSelected,
+                        onSelected: (_) => notifier.setBatchFilter(null),
+                      );
+                    }
+                    final batch = batches[index - 1];
+                    final isSelected = state.batchFilter == batch.id;
+                    return ChoiceChip(
+                      label: Text(batch.name),
+                      selected: isSelected,
+                      onSelected: (_) =>
+                          notifier.setBatchFilter(isSelected ? null : batch.id),
+                    );
+                  },
                 ),
               ),
+
+              // ── Count row ──
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -87,6 +127,7 @@ class StudentsPage extends ConsumerWidget {
                   ],
                 ),
               ),
+
               _buildList(context, ref, state, visible),
               const SizedBox(height: 96),
             ],
@@ -137,7 +178,7 @@ class StudentsPage extends ConsumerWidget {
         child: EmptyState(
           icon: Icons.filter_alt_off_rounded,
           title: 'No student matches these filters',
-          subtitle: 'Try another batch, seat, status or search term.',
+          subtitle: 'Try another batch or search term.',
         ),
       );
     }
@@ -156,7 +197,7 @@ class StudentsPage extends ConsumerWidget {
   }
 }
 
-/// One row of the directory: name, seats, batch, fee and status.
+/// One row of the directory: name, seats, batch and status (fee removed).
 class _StudentTile extends StatelessWidget {
   const _StudentTile({required this.state, required this.student});
 
@@ -167,8 +208,10 @@ class _StudentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final seats = seatSummary(state.allocationsByStudent, student.id);
+
+    // ── Fee label removed ──
     final subtitle = student.isActive
-        ? '$seats  •  ${student.feeLabel}'
+        ? seats
         : '${student.departureLabel}  •  $seats';
 
     return Card(
@@ -180,9 +223,7 @@ class _StudentTile extends StatelessWidget {
               ? theme.colorScheme.primaryContainer
               : theme.colorScheme.surfaceContainerHighest,
           child: Icon(
-            student.isActive
-                ? Icons.person_rounded
-                : Icons.person_off_rounded,
+            student.isActive ? Icons.person_rounded : Icons.person_off_rounded,
             size: 20,
             color: student.isActive
                 ? theme.colorScheme.onPrimaryContainer
