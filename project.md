@@ -570,33 +570,15 @@ Reports:
 - [ ] Date-range financial report.
 
 Export options:
-
+  weekly, monthly, yearly, or custom date range.
 - [ ] PDF.
-- [ ] Excel-compatible spreadsheet.
+- [ ] CSV.
 
 Exports must respect the current owner's library scope and applied filters.
 
-## 4.3 Notifications and reminders
-
-- [ ] In-app notifications for relevant events.
-- [ ] Upcoming fee due indicators.
-- [ ] Pending fee indicators.
-- [ ] Important library announcements.
-
 Push notifications may be added after the core workflows are stable. Obtain and respect user permissions.
 
-## 4.4 Final dashboard and UX
-
-- [ ] Recent student registrations.
-- [ ] Recent payments.
-- [ ] Upcoming fee dues.
-- [ ] Seat occupancy percentage.
-- [ ] Quick actions.
-- [ ] Global student search within the owner's library.
-- [ ] Consistent loading, empty, success and error states.
-- [ ] Accessible labels and readable status indicators.
-
-## 4.5 Testing and production readiness
+## 4.3 Testing
 
 - [ ] Unit tests for fee and balance calculations.
 - [ ] Widget tests for key screens and forms.
@@ -608,17 +590,14 @@ Push notifications may be added after the core workflows are stable. Obtain and 
 - [ ] Test poor network and session expiry.
 - [ ] Review logs for sensitive information.
 - [ ] Configure production Supabase environment.
-- [ ] Create Android release build.
-- [ ] Document deployment and support procedures.
 
-## 4.6 Phase 4 acceptance criteria
+## 4.4 Phase 4 acceptance criteria
 
 - [ ] Owner can initiate individual and multi-student WhatsApp handoffs.
 - [ ] The app clearly explains that the owner sends messages in WhatsApp for the click-to-chat version.
 - [ ] Reports and exports show accurate, filtered data.
 - [ ] Core workflows pass tests.
 - [ ] No critical cross-library authorization issue remains.
-- [ ] Production build can be installed and used successfully.
 
 **Phase 4 deliverable:** A tested, production-ready Flutter owner application.
 
