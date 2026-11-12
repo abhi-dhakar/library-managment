@@ -145,7 +145,7 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
               icon: const Icon(Icons.date_range_rounded),
               label: Text('${DateFormat.yMMMd().format(_from)} – ${DateFormat.yMMMd().format(_to)}'),
             ),
-          ]
+          ],
           if (_kind == ReportKind.batchStudents || _kind == ReportKind.pendingDues) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String?>(

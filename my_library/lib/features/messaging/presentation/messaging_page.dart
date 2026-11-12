@@ -4,7 +4,7 @@ import 'package:my_library/core/services/native_actions.dart';
 import 'package:my_library/core/widgets/app_snackbar.dart';
 import 'package:my_library/core/widgets/error_state.dart';
 import 'package:my_library/core/widgets/loading_state.dart';
-import 'package:my_library/features/auth/domain/auth_provider.dart';
+import 'package:my_library/features/auth/domain/library_provider.dart';
 import 'package:my_library/features/batches/domain/batch_provider.dart';
 import 'package:my_library/features/fees/domain/fee_provider.dart';
 import 'package:my_library/features/fees/domain/fee_record.dart';

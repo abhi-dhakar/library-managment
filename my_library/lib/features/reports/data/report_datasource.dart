@@ -15,13 +15,28 @@ class ReportDatasource {
     final db = _client.client;
     // Every query is both explicitly scoped to the current library and
     // protected by the corresponding Supabase RLS policy.
-    final results = await Future.wait<List<dynamic>>([
-      db.from('students').select('id,full_name,mobile,status,batch_id,monthly_fee,fee_due_day,joined_on').eq('library_id', libraryId),
-      db.from('batches').select('id,name').eq('library_id', libraryId),
-      db.from('seats').select('id,label,sort_order,is_active,batch_id').eq('library_id', libraryId),
-      db.from('seat_allocations').select('id,student_id,seat_id,batch_id,released_at').eq('library_id', libraryId),
-      db.from('fee_records').select('id,student_id,fee_type,billing_month,billing_year,amount,fee_date,notes').eq('library_id', libraryId),
-      db.from('payments').select('id,student_id,fee_record_id,amount,payment_method,payment_date,notes').eq('library_id', libraryId),
+    final results = await Future.wait<dynamic>([
+      (() async => await db
+          .from('students')
+          .select('id,full_name,mobile,status,batch_id,monthly_fee,fee_due_day,joined_on')
+          .eq('library_id', libraryId))(),
+      (() async => await db.from('batches').select('id,name').eq('library_id', libraryId))(),
+      (() async => await db
+          .from('seats')
+          .select('id,label,sort_order,is_active,batch_id')
+          .eq('library_id', libraryId))(),
+      (() async => await db
+          .from('seat_allocations')
+          .select('id,student_id,seat_id,batch_id,released_at')
+          .eq('library_id', libraryId))(),
+      (() async => await db
+          .from('fee_records')
+          .select('id,student_id,fee_type,billing_month,billing_year,amount,fee_date,notes')
+          .eq('library_id', libraryId))(),
+      (() async => await db
+          .from('payments')
+          .select('id,student_id,fee_record_id,amount,payment_method,payment_date,notes')
+          .eq('library_id', libraryId))(),
     ]);
     List<Map<String, dynamic>> maps(List<dynamic> rows) => rows
         .map((row) => Map<String, dynamic>.from(row as Map))

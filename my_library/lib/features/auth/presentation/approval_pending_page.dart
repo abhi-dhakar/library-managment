@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:my_library/core/services/native_actions.dart';
 import 'package:my_library/core/widgets/app_button.dart';
+import 'package:my_library/core/widgets/app_snackbar.dart';
 import 'package:my_library/features/auth/domain/auth_provider.dart';
 
 /// Screen shown while the owner's registration awaits Super Admin approval.
@@ -15,6 +17,14 @@ class ApprovalPendingPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authProvider);
     final user = authState.user;
+    final libraryName = user?.libraryName.trim() ?? '';
+    final registrationMessage = libraryName.isEmpty
+        ? 'We’ve received your registration. '
+              'It is pending approval from the platform administrator. '
+              'You will be able to use the app once approved.'
+        : 'We’ve received your registration for $libraryName. '
+              'It is pending approval from the platform administrator. '
+              'You will be able to use the app once approved.';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Approval Pending')),
@@ -37,9 +47,7 @@ class ApprovalPendingPage extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'We’ve received your registration for “${user?.libraryName ?? 'your library'}” '
-                'and it is pending approval from the platform administrator. '
-                'You will be able to use the app once approved.',
+                registrationMessage,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -55,11 +63,12 @@ class ApprovalPendingPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Library: ${user.libraryName}',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
+                if (libraryName.isNotEmpty)
+                  Text(
+                    'Library: $libraryName',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
                 if (user.email.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
@@ -72,6 +81,21 @@ class ApprovalPendingPage extends ConsumerWidget {
                 ],
               ],
               const SizedBox(height: 32),
+              AppButton(
+                onPressed: () => _contactForApproval(
+                  context,
+                  user?.libraryName ?? 'my library',
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.message_rounded),
+                    SizedBox(width: 8),
+                    Text('Contact for approval'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               AppButton(
                 isLoading: authState.isLoading,
                 onPressed: authState.isLoading
@@ -91,6 +115,22 @@ class ApprovalPendingPage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _contactForApproval(
+    BuildContext context,
+    String libraryName,
+  ) async {
+    try {
+      await NativeActions.openWhatsApp(
+        phone: '+918949887730',
+        message:
+            'Hello, please approve my registration for $libraryName on My Library.',
+      );
+    } on Object catch (error) {
+      if (!context.mounted) return;
+      AppSnackBar.showError(context, 'Could not open WhatsApp: $error');
+    }
   }
 
   Future<void> _refresh(BuildContext context, WidgetRef ref) async {
