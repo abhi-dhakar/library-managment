@@ -46,6 +46,9 @@ dependencies:
   # Immutable value objects for domain models
   equatable: ^2.0.7
 
+  # Typography — Sora (display) + Plus Jakarta Sans (body) via Google Fonts
+  google_fonts: ^6.2.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
