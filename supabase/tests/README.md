@@ -24,7 +24,19 @@ get wrong:
   denied;
 - transfer and release keep the allocation history (rows are stamped, never
   deleted or overwritten);
-- `seat_matrix` returns the seats, their active allocations and the counts.
+- `seat_matrix` returns the seats, their active allocations and the counts;
+- students (Phase 2.5): every field of the spec round-trips (guardian mobile,
+  address, joining date, batch, monthly fee, due day), edits are saved, a
+  batch transfer releases the old allocation and creates the new one in one
+  transaction, and both of its conflict cases are rejected with a readable
+  message;
+- deactivation (Phase 2.5): the student becomes inactive, their seats are
+  released with a reason, the history survives, an inactive student cannot be
+  allocated a seat, the status trigger keeps `deactivated_at` in sync both
+  ways, and `activate_student` brings them back;
+- `library_overview` (Phase 2.6): seat counts, unique student counts,
+  per-batch allocation and student counts, and the same authorisation as every
+  other read (another library's owner and a `viewer` get nothing extra).
 
 Every statement runs as the `authenticated` role — never as the table owner —
 so Row Level Security is actually enforced, exactly as it is for the Flutter
@@ -41,15 +53,16 @@ python3 -m venv .venv
 Expected output:
 
 ```
-Applied 7 migrations: 001_initial_schema.sql, … , 007_phase2_seats_and_allocations.sql
+Applied 8 migrations: 001_initial_schema.sql, … , 008_phase2_students_and_dashboard.sql
 PASS test_approval_gating
 PASS test_library_profile
 PASS test_batches
 PASS test_seats
 PASS test_students_and_allocations
 PASS test_cross_library_isolation
+PASS test_student_lifecycle
 
-80 checks passed.
+118 checks passed.
 ```
 
 The exit code is non-zero on the first failed check.

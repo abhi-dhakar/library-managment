@@ -984,6 +984,297 @@ def test_cross_library_isolation(f: Fixture) -> None:
     )
 
 
+def test_student_lifecycle(f: Fixture) -> None:
+    """Phase 2.5: add, edit, deactivate, reactivate and transfer students."""
+    # A clean library so the counts asserted below are unambiguous.
+    owner_c = create_auth_user(f.uri, "owner.c@example.com", "Owner C")
+    conn = connect_as(f.uri, owner_c)
+    library_c = f.register(conn, "Third Study Room")
+    f.approve(library_c, owner_c)
+
+    conn.execute(
+        "select public.generate_seats(%s, 3, 'S-', 1, null, 1)", (library_c,)
+    )
+    conn.execute(
+        "insert into public.batches (library_id, name, start_time, end_time) "
+        "values (%s, 'Morning', '06:00', '12:00')",
+        (library_c,),
+    )
+    conn.execute(
+        "insert into public.batches (library_id, name, start_time, end_time) "
+        "values (%s, 'Evening', '14:00', '22:00')",
+        (library_c,),
+    )
+    morning = rows(
+        conn,
+        "select id from public.batches where library_id = %s and name = 'Morning'",
+        (library_c,),
+    )[0][0]
+    evening = rows(
+        conn,
+        "select id from public.batches where library_id = %s and name = 'Evening'",
+        (library_c,),
+    )[0][0]
+    seats = {
+        label: seat_id
+        for label, seat_id in rows(
+            conn,
+            "select label, id from public.seats where library_id = %s",
+            (library_c,),
+        )
+    }
+
+    # --- add a student with every Phase 2.5 field -------------------------
+    anita = rows(
+        conn,
+        """
+        insert into public.students
+          (library_id, full_name, mobile, guardian_mobile, address, joined_on,
+           batch_id, monthly_fee, fee_due_day)
+        values (%s, 'Anita Rao', '98111 00001', '98111 00009', 'Jaipur',
+                '2026-10-01', %s, 900.00, 7)
+        returning id, joined_on, monthly_fee, fee_due_day, status, deactivated_at
+        """,
+        (library_c, morning),
+    )[0]
+    check("student stores the joining date", str(anita[1]) == "2026-10-01", str(anita))
+    check("student stores the monthly fee", float(anita[2]) == 900.00, str(anita))
+    check("student stores the fee due day", anita[3] == 7, str(anita))
+    check("new student starts active", anita[4] == "active", str(anita))
+    check("active student has no departure stamp", anita[5] is None, str(anita))
+
+    # --- edit a student ----------------------------------------------------
+    conn.execute(
+        "update public.students set full_name = 'Anita R Rao', monthly_fee = 950 "
+        "where id = %s",
+        (anita[0],),
+    )
+    edited = rows(
+        conn,
+        "select full_name, monthly_fee from public.students where id = %s",
+        (anita[0],),
+    )[0]
+    check("student details can be edited", edited[0] == "Anita R Rao", str(edited))
+    check("monthly fee can be edited", float(edited[1]) == 950.0, str(edited))
+
+    # --- allocate, then transfer to another batch --------------------------
+    allocation = rpc(
+        conn,
+        "select public.allocate_seat(%s, %s, %s, %s, '2026-11-01')",
+        (library_c, seats["S-1"], anita[0], morning),
+    )
+    moved = rpc(
+        conn,
+        "select public.transfer_student_batch(%s, %s, %s)",
+        (allocation["allocation_id"], evening, seats["S-2"]),
+    )
+    check("batch transfer creates a new allocation", bool(moved["allocation_id"]), str(moved))
+    check(
+        "the released row records the batch transfer",
+        rows(
+            conn,
+            "select release_reason, released_at is not null "
+            "from public.seat_allocations where id = %s",
+            (allocation["allocation_id"],),
+        )[0]
+        == ("batch transfer", True),
+    )
+    expect_error(
+        "transferring to the same batch and seat is rejected",
+        lambda: rpc(
+            conn,
+            "select public.transfer_student_batch(%s, %s, %s)",
+            (moved["allocation_id"], evening, seats["S-2"]),
+        ),
+        "already in that batch on that seat",
+    )
+
+    # Give Anita a second seat (Morning), then try to move it into a batch
+    # where she already holds one.
+    second = rpc(
+        conn,
+        "select public.allocate_seat(%s, %s, %s, %s, '2026-11-01')",
+        (library_c, seats["S-3"], anita[0], morning),
+    )
+    expect_error(
+        "moving a student into a batch they already occupy is rejected",
+        lambda: rpc(
+            conn,
+            "select public.transfer_student_batch(%s, %s, %s)",
+            (second["allocation_id"], evening, seats["S-1"]),
+        ),
+        "already has a seat in the target batch",
+    )
+    rpc(
+        conn,
+        "select public.release_seat(%s, %s)",
+        (second["allocation_id"], "test cleanup"),
+    )
+    expect_error(
+        "an inactive allocation cannot be transferred",
+        lambda: rpc(
+            conn,
+            "select public.transfer_student_batch(%s, %s, %s)",
+            (allocation["allocation_id"], morning, seats["S-3"]),
+        ),
+        "not active",
+    )
+
+    # --- deactivate: seats released, history preserved ---------------------
+    deactivated = rpc(
+        conn,
+        "select public.deactivate_student(%s, true, %s)",
+        (anita[0], "Moved to another city"),
+    )
+    check("deactivate reports the released seats", deactivated["released_allocations"] == 1, str(deactivated))
+    after = rows(
+        conn,
+        "select status, deactivated_at is not null, deactivation_reason "
+        "from public.students where id = %s",
+        (anita[0],),
+    )[0]
+    check("student is inactive", after[0] == "inactive", str(after))
+    check("departure is stamped", after[1] is True, str(after))
+    check("departure reason is stored", after[2] == "Moved to another city", str(after))
+    check(
+        "the allocation row survives the departure",
+        rows(
+            conn,
+            "select release_reason from public.seat_allocations where id = %s",
+            (moved["allocation_id"],),
+        )[0][0]
+        == "student deactivated",
+    )
+    expect_error(
+        "a deactivated student cannot be given a seat",
+        lambda: rpc(
+            conn,
+            "select public.allocate_seat(%s, %s, %s, %s, current_date)",
+            (library_c, seats["S-3"], anita[0], morning),
+        ),
+        "is inactive",
+    )
+
+    # A direct status change keeps the same bookkeeping (trigger).
+    conn.execute(
+        "update public.students set status = 'inactive' where id = %s", (anita[0],)
+    )
+    conn.execute(
+        "update public.students set status = 'active', joined_on = joined_on where id = %s",
+        (anita[0],),
+    )
+    check(
+        "reactivating through the status column clears the departure stamp",
+        rows(
+            conn,
+            "select status, deactivated_at from public.students where id = %s",
+            (anita[0],),
+        )[0]
+        == ("active", None),
+    )
+
+    # --- reactivate through the RPC ---------------------------------------
+    conn.execute(
+        "select public.deactivate_student(%s, false, %s)", (anita[0], "Fees pending")
+    )
+    reactivated = rpc(conn, "select public.activate_student(%s)", (anita[0],))
+    check("activate returns the active status", reactivated["status"] == "active", str(reactivated))
+    check(
+        "activate reports no active allocations",
+        reactivated["active_allocations"] == 0,
+        str(reactivated),
+    )
+
+    # --- dashboard counts (Phase 2.6) -------------------------------------
+    bharat = rows(
+        conn,
+        "insert into public.students (library_id, full_name, mobile, batch_id) "
+        "values (%s, 'Bharat Singh', '98111 00002', %s) returning id",
+        (library_c, morning),
+    )[0][0]
+    rpc(
+        conn,
+        "select public.allocate_seat(%s, %s, %s, %s, current_date)",
+        (library_c, seats["S-1"], bharat, morning),
+    )
+    rpc(
+        conn,
+        "select public.allocate_seat(%s, %s, %s, %s, current_date)",
+        (library_c, seats["S-1"], bharat, evening),
+    )
+    conn.execute(
+        "update public.seats set is_active = false where id = %s", (seats["S-3"],)
+    )
+
+    overview = rpc(conn, "select public.library_overview(%s)", (library_c,))
+    check("overview counts seats", overview["seats"]["total"] == 3, str(overview["seats"]))
+    check("overview counts disabled seats", overview["seats"]["disabled"] == 1, str(overview["seats"]))
+    check("overview counts occupied seats once", overview["seats"]["occupied"] == 1, str(overview["seats"]))
+    check("overview counts available seats", overview["seats"]["available"] == 1, str(overview["seats"]))
+    check("overview counts unique students", overview["students"]["total"] == 2, str(overview["students"]))
+    check("overview counts active students", overview["students"]["active"] == 2, str(overview["students"]))
+    check(
+        "overview counts allocations separately from students",
+        overview["active_allocations"] == 2,
+        str(overview),
+    )
+
+    per_batch = {b["name"]: b for b in overview["batches"]}
+    check("overview lists every batch", set(per_batch) == {"Morning", "Evening"}, str(per_batch))
+    check(
+        "batch counts allocations",
+        per_batch["Morning"]["active_allocations"] == 1
+        and per_batch["Evening"]["active_allocations"] == 1,
+        str(per_batch),
+    )
+    check(
+        "batch counts assigned students by home batch",
+        per_batch["Morning"]["assigned_students"] == 2
+        and per_batch["Evening"]["assigned_students"] == 0,
+        str(per_batch),
+    )
+
+    # --- authorization ------------------------------------------------------
+    expect_error(
+        "another owner cannot deactivate this student",
+        lambda: rpc(f.a, "select public.deactivate_student(%s, true, '')", (anita[0],)),
+        "permission",
+    )
+    expect_error(
+        "another owner cannot read this library's overview",
+        lambda: rpc(f.a, "select public.library_overview(%s)", (library_c,)),
+        "permission",
+    )
+    f.root.execute(
+        "insert into public.library_members (library_id, user_id, role, approval_status) "
+        "values (%s, %s, 'viewer', 'approved')",
+        (library_c, f.viewer),
+    )
+    check(
+        "a viewer can read the overview",
+        rpc(f.viewer_conn, "select public.library_overview(%s)", (library_c,))["students"]["total"]
+        == 2,
+    )
+    expect_error(
+        "a viewer cannot deactivate a student",
+        lambda: rpc(
+            f.viewer_conn, "select public.deactivate_student(%s, true, '')", (anita[0],)
+        ),
+        "permission",
+    )
+    expect_no_rows_changed(
+        "a viewer cannot edit a student",
+        lambda: f.viewer_conn.execute(
+            "update public.students set full_name = 'Nope' where id = %s", (anita[0],)
+        ),
+    )
+    check(
+        "the student name survived the blocked edit",
+        rows(conn, "select full_name from public.students where id = %s", (anita[0],))[0][0]
+        == "Anita R Rao",
+    )
+
+
 def main() -> int:
     uri = start_postgres()
     prepare_database(uri)
@@ -998,6 +1289,7 @@ def main() -> int:
         test_seats,
         test_students_and_allocations,
         test_cross_library_isolation,
+        test_student_lifecycle,
     ):
         test(fixture)
         print(f"PASS {test.__name__}")

@@ -4,9 +4,8 @@ Library Management SaaS — owner application for physical study libraries /
 reading rooms. Built as part of the [Library Management SaaS](../project.md)
 roadmap.
 
-**Status:** Phase 2 — Student & Seat Management (2.1 library setup, 2.2 batches,
-2.3 seats and 2.4 seat matrix complete; 2.5 students and 2.6 dashboard counts
-are next)
+**Status:** Phase 2 — Student & Seat Management complete (2.1 library setup,
+2.2 batches, 2.3 seats, 2.4 seat matrix, 2.5 students, 2.6 dashboard counts)
 
 ## What this app does
 
@@ -25,6 +24,13 @@ are next)
   (time slots), manage seats (add, bulk generate, edit, enable/disable) and run
   the library from a seat matrix — allocate, transfer and release seats with
   every rule enforced by the backend.
+- **Phase 2.5:** manage students — add, open a profile, edit, search by name or
+  mobile, filter by batch / seat / status, transfer to another batch and seat,
+  and deactivate or reactivate. A departure is never a delete: the record, its
+  reason and its seat history stay, so the Phase 3 fee ledger survives.
+- **Phase 2.6:** a dashboard of live counts — total / occupied / available /
+  disabled seats, active and inactive students, per-batch counts and the most
+  recently added students, all from one backend call.
 
 ## Architecture
 
@@ -49,10 +55,13 @@ Riverpod providers) and `presentation/` (screens and sheets) separate.
 | `/batches` | Batch management (2.2) |
 | `/seats` | Seat list: search, filters, add seat, bulk generation (2.3) |
 | `/seats/matrix` | Seat matrix grid with legend and filters (2.4) |
+| `/students` | Student directory: search, filters, add, profile, transfer, deactivate (2.5) |
 
 Sheets: batch form, seat form, bulk seat generation, seat details
 (allocate / transfer / release / enable / edit), seat allocation and seat
-transfer, plus a student picker with quick add.
+transfer, a student picker with quick add, the student form (add / edit), the
+student profile (contact, fee, seats, history, deactivate / activate) and
+student transfer (pick a batch, then a free seat in it).
 
 **Seat policy:** seats are shared between batches — one student per seat per
 batch. Active batches cannot overlap, so a chair can serve a morning and an
@@ -66,7 +75,7 @@ evening student but never two students at the same moment.
 ## Backend (Supabase)
 
 Schema, RLS policies and the trusted RPCs live in `supabase/migrations/`
-(`001` … `007`). Apply them **in order** to your Supabase project before
+(`001` … `008`). Apply them **in order** to your Supabase project before
 running the app — see [`supabase/README.md`](../supabase/README.md).
 
 | Migration | Adds |
@@ -76,6 +85,7 @@ running the app — see [`supabase/README.md`](../supabase/README.md).
 | `005` | Phase 2.1: library profile columns + write policy |
 | `006` | Phase 2.2: `batches` |
 | `007` | Phase 2.3/2.4: `students`, `seats`, `seat_allocations`, allocation RPCs, `seat_matrix` |
+| `008` | Phase 2.5/2.6: student deactivation bookkeeping, `deactivate_student` / `activate_student` / `transfer_student_batch`, `library_overview` |
 
 The app never writes `seat_allocations` directly: allocation, transfer and
 release go through SECURITY DEFINER RPCs that re-check that the seat, the
@@ -115,7 +125,7 @@ student and the batch all belong to your library.
    # Via the Supabase CLI (recommended)
    supabase db push
 
-   # Or paste 001 … 007 into the Supabase SQL Editor, one at a time, in order.
+   # Or paste 001 … 008 into the Supabase SQL Editor, one at a time, in order.
    ```
 
 4. **Install dependencies:**
@@ -146,7 +156,9 @@ flutter test
 
 `test/` covers the pure logic: time parsing/formatting, the new form
 validators, batch windows and overlap detection, seat state derivation and
-filtering, and the library profile / student payloads.
+filtering, money formatting, the student directory filters (search, batch,
+seat, status), the student payload and its deactivation bookkeeping, the
+library profile payload, and the `library_overview` counts.
 `test/fixtures/seat_matrix_fixture.dart` is a real `seat_matrix` response
 captured from the migrations, so the Dart models are checked against the actual
 backend payload.
@@ -180,6 +192,14 @@ The backend itself (schema, RLS, allocation RPCs) is tested separately:
   tampered request cannot book another library's seat or student.
 - Allocation history is append-only: releasing or transferring a seat stamps
   the old row instead of deleting or overwriting it.
+- Students are deactivated, never deleted: the app has no delete path for a
+  student and the database exposes none, so fee and seat history survive.
+- Status changes and batch transfers run in SECURITY DEFINER RPCs
+  (`deactivate_student`, `activate_student`, `transfer_student_batch`) that
+  re-check library ownership, so the bookkeeping cannot be forged from the
+  client.
+- The dashboard reads `library_overview()`, which re-checks that the caller is
+  an approved member of that library before returning any count.
 
 ## Related
 

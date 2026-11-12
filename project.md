@@ -305,55 +305,93 @@ reloads the matrix, so all screens show the same state.
 
 ## 2.5 Student management
 
-Not started. A **minimal** `students` table and a quick-add form inside the
-seat allocation sheet exist already, because a seat cannot be allocated
-without a student; the management screens below are still to be built.
+Complete. Managed from the **Students** screen (`students_page.dart`) with a
+profile sheet (`student_details_sheet.dart`), an add/edit form
+(`student_form_sheet.dart`) and a transfer sheet
+(`student_transfer_sheet.dart`). The quick-add form inside the seat allocation
+sheet is still there, because a seat cannot be allocated without a student.
 
 Student fields:
 
-- [ ] Student name (required).
-- [ ] Student mobile number (required).
-- [ ] Parent/guardian mobile number (optional).
-- [ ] Address (optional).
-- [ ] Joining date.
-- [ ] Seat allocation.
-- [ ] Batch.
-- [ ] Monthly fee.
-- [ ] Fee due date or billing-cycle settings.
-- [ ] Student status.
+- [x] Student name (required).
+- [x] Student mobile number (required).
+- [x] Parent/guardian mobile number (optional).
+- [x] Address (optional).
+- [x] Joining date.
+- [x] Seat allocation.
+- [x] Batch.
+- [x] Monthly fee.
+- [x] Fee due date or billing-cycle settings. (`fee_due_day`, 1–28 so the day
+  exists in every month; Phase 3 turns it into the billing cycle.)
+- [x] Student status.
 
 Student operations:
 
-- [ ] Add student.
-- [ ] View student profile.
-- [ ] Edit student details.
-- [ ] Search by name or mobile.
-- [ ] Filter by batch, seat and status.
-- [ ] Activate/deactivate student.
-- [ ] Transfer student to another seat or batch.
-- [ ] Handle student departure without destroying financial history.
+- [x] Add student.
+- [x] View student profile.
+- [x] Edit student details.
+- [x] Search by name or mobile.
+- [x] Filter by batch, seat and status.
+- [x] Activate/deactivate student.
+- [x] Transfer student to another seat or batch.
+- [x] Handle student departure without destroying financial history.
 
 Prefer soft deactivation/archiving over hard deletion when a student has fee or payment history.
 
+**Departures are never deletions.** `deactivate_student()` sets
+`status = 'inactive'`, stamps `deactivated_at` and stores the owner's reason;
+it releases the student's seats in the same transaction by *stamping* the
+allocation rows (`released_at`, `release_reason = 'student deactivated'`), so
+the seat history and the Phase 3 fee ledger survive and `activate_student()`
+can bring the student back. There is no delete path for a student anywhere in
+the app or the database. The status is not editable from the form — it only
+changes through these two RPCs (a trigger keeps the bookkeeping consistent
+even for a direct column update).
+
+**Transfers.** `transfer_student_batch(allocation, new batch, new seat)`
+releases the old allocation and creates the new one atomically, re-checking
+that the seat, the student and the batch all belong to the caller's library
+and that the target is not already taken. Moving inside the same batch is
+allowed as long as the seat changes.
+
 ## 2.6 Dashboard overview
+
+Complete. The dashboard reads one `library_overview(library_id)` RPC instead
+of counting locally, so it cannot disagree with the database.
 
 Display:
 
-- [ ] Total configured seats.
-- [ ] Occupied seats.
-- [ ] Available seats.
-- [ ] Disabled seats.
-- [ ] Active students.
-- [ ] Inactive students.
-- [ ] Batch-wise student counts.
+- [x] Total configured seats.
+- [x] Occupied seats.
+- [x] Available seats.
+- [x] Disabled seats.
+- [x] Active students.
+- [x] Inactive students.
+- [x] Batch-wise student counts.
 
 Define whether counts are unique students or allocations, especially if a student can use more than one time slot.
+
+**Count semantics (defined, and stated on the screen):**
+
+| Count | Counts | Notes |
+| --- | --- | --- |
+| `seats.total` / `active` / `disabled` | physical seats | `disabled` = `is_active = false`; kept in the total, never used for occupancy |
+| `seats.occupied` / `available` | physical seats | a seat with two active allocations in two batches is still one occupied seat; occupancy is measured over **enabled** seats only |
+| `students.active` / `inactive` / `total` | **unique student records** | by `students.status`, so a student sitting in two batches counts once |
+| `active_allocations` | student + seat + batch pairs | can exceed the active student count — this is the "seats in use" figure |
+| per batch `active_allocations` | student + seat + batch pairs | a student in two batches counts in both |
+| per batch `assigned_students` | unique active students | students whose home batch (`students.batch_id`) is that one — the billing-style headcount |
+
+Both per-batch numbers are reported because they answer different questions:
+seat planning needs allocations, billing needs students. The dashboard shows
+the rule in plain words whenever the two differ.
 
 ## 2.7 Phase 2 database additions
 
 - [x] `batches`
 - [x] `seats`
-- [x] `students` (minimal columns for allocation; extended by 2.5)
+- [x] `students` (all 2.5 columns, plus `deactivated_at` /
+  `deactivation_reason` for soft deactivation)
 - [x] `seat_allocations` (recommended to preserve allocation history)
 
 All library-specific tables must include `library_id` and have appropriate RLS policies. Validate seat ownership and student ownership on the backend; do not trust IDs sent by the client.
@@ -362,19 +400,20 @@ All library-specific tables must include `library_id` and have appropriate RLS p
 
 - [x] Owner can configure library capacity.
 - [x] Owner can create and manage batches.
-- [ ] Owner can add, view, edit, search and deactivate students. *(2.5 — only quick-add from the allocation sheet exists today)*
+- [x] Owner can add, view, edit, search and deactivate students.
 - [x] Owner can allocate and release seats.
 - [x] Seat matrix accurately reflects current allocations.
 - [x] The system prevents invalid or conflicting allocations.
 - [x] One library cannot read or modify another library's records.
 
-Cross-library isolation, approval enforcement and the allocation rules are
-covered by executable tests that run the real migrations against PostgreSQL:
-`supabase/tests/test_backend.py` (80 checks).
+Cross-library isolation, approval enforcement, the allocation rules and the
+student lifecycle are covered by executable tests that run the real migrations
+against PostgreSQL: `supabase/tests/test_backend.py` (7 suites, 118 checks).
 
 **Phase 2 deliverable:** Complete student, batch and seat management in Flutter.
-Library setup, batches, seats and the seat matrix (2.1–2.4) are complete;
-2.5 students and 2.6 dashboard counts remain.
+All of Phase 2 (2.1–2.6) is implemented. The Flutter side still needs a local
+`flutter pub get && flutter analyze && flutter test` run — no Dart toolchain
+exists in the environment the app code was written in.
 
 ---
 
@@ -821,22 +860,30 @@ Update this section as development proceeds.
 | Phase | Project | Status | Completion date |
 |---|---|---|---|
 | Phase 1 — Foundation & Owner Onboarding | `my_library` | Complete | 2026-11-11 |
-| Phase 2 — Student & Seat Management | `my_library` | In progress — 2.1–2.4 complete | — |
+| Phase 2 — Student & Seat Management | `my_library` | Complete — 2.1–2.6 (Flutter not yet compiled locally) | 2026-11-12 |
 | Phase 3 — Fee & Payment Management | `my_library` | Not started | — |
 | Phase 4 — Communication, Reports & Release | `my_library` | Not started | — |
 | Phase 5 — Super Admin Website | `admin_library` | Not started | — |
 
 ### Current development phase
 
-**Phase 2 — Student & Seat Management** (Phase 1 complete; 2.1–2.4 complete)
+**Phase 3 — Fee & Payment Management** (Phases 1 and 2 complete)
 
-Done in Phase 2 so far: library profile and setup (2.1), configurable batches
-(2.2), seat management (2.3) and the seat matrix (2.4), plus the `batches`,
-`seats`, `students` and `seat_allocations` tables with RLS and trusted RPCs.
+Done in Phase 2: library profile and setup (2.1), configurable batches (2.2),
+seat management (2.3), the seat matrix (2.4), student management (2.5) and the
+dashboard overview (2.6), plus the `batches`, `seats`, `students` and
+`seat_allocations` tables with RLS and trusted RPCs.
 
-Next: **2.5 Student management** (search, filters, deactivate, transfer,
-fee fields) and **2.6 Dashboard overview** (active/inactive and batch-wise
-student counts), then Phase 3.
+**Not yet verified:** the Flutter app has never been compiled — the
+environment it was written in has no Dart/Flutter toolchain. Run
+`flutter pub get && flutter analyze && flutter test` in `my_library/` before
+treating Phase 2 as shippable. The SQL side *is* verified: the migrations run
+against a real PostgreSQL 16 with RLS enforced
+(`supabase/tests/test_backend.py`, 7 suites / 118 checks).
+
+Next: **Phase 3** (fee plans, fee ledger, payments, receipts, outstanding-dues
+reports), building on the `monthly_fee` / `fee_due_day` fields and the
+append-only `seat_allocations` history that Phase 2 already keeps.
 
 Before starting a new phase, update the status above and verify the previous phase's acceptance criteria.
 
