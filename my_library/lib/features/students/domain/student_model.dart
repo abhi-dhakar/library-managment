@@ -86,10 +86,14 @@ class StudentModel extends Equatable {
 
   /// Payload for creating the student.
   Map<String, dynamic> toInsertMap(String libraryId) {
-    return <String, dynamic>{
+    final payload = <String, dynamic>{
       'library_id': libraryId,
       ...toUpdateMap(),
     };
+    if (joinedOn == null) {
+      payload.remove('joined_on');
+    }
+    return payload;
   }
 
   /// Payload for editing the student. The library never changes, and the

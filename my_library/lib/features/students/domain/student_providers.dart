@@ -99,6 +99,7 @@ class StudentsNotifier extends StateNotifier<StudentSearchState> {
     String batchId = '',
     double? monthlyFee,
     int? feeDueDay,
+    DateTime? joinedOn,
   }) async {
     state = state.copyWith(isSaving: true, clearError: true);
     try {
@@ -110,6 +111,7 @@ class StudentsNotifier extends StateNotifier<StudentSearchState> {
         batchId: batchId,
         monthlyFee: monthlyFee,
         feeDueDay: feeDueDay,
+        joinedOn: joinedOn,
       );
       await search(query: state.query, activeOnly: true);
       if (!mounted) return null;
@@ -325,6 +327,7 @@ class StudentDirectoryNotifier extends StateNotifier<StudentDirectoryState> {
     String batchId = '',
     double? monthlyFee,
     int? feeDueDay,
+    DateTime? joinedOn,
   }) async {
     state = state.copyWith(isSaving: true, clearError: true);
     try {
@@ -336,6 +339,7 @@ class StudentDirectoryNotifier extends StateNotifier<StudentDirectoryState> {
         batchId: batchId,
         monthlyFee: monthlyFee,
         feeDueDay: feeDueDay,
+        joinedOn: joinedOn,
       );
       await load();
       if (!mounted) return null;

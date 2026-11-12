@@ -129,6 +129,7 @@ class _StudentFormSheetState extends ConsumerState<StudentFormSheet> {
         batchId: _batchId ?? '',
         monthlyFee: monthlyFee,
         feeDueDay: feeDueDay,
+        joinedOn: _joinedOn,
       );
       saved = created != null;
     } else {

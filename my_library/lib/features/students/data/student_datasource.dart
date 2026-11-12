@@ -51,10 +51,12 @@ class StudentDatasource {
         );
       }
 
-      final rows = await builder.order('full_name').limit(limit);
+      final rows = await builder.order('full_name').limit(limit) as List;
       return rows
-          .map(
-            (row) => StudentModel.fromMap(Map<String, dynamic>.from(row as Map)),
+          .map<StudentModel>(
+            (row) => StudentModel.fromMap(
+              Map<String, dynamic>.from(row as Map),
+            ),
           )
           .toList();
     } on Object catch (error) {
@@ -121,6 +123,7 @@ class StudentDatasource {
     String batchId = '',
     double? monthlyFee,
     int? feeDueDay,
+    DateTime? joinedOn,
   }) async {
     try {
       final student = StudentModel(
@@ -131,6 +134,7 @@ class StudentDatasource {
         batchId: batchId.isEmpty ? null : batchId,
         monthlyFee: monthlyFee,
         feeDueDay: feeDueDay,
+        joinedOn: joinedOn ?? DateTime.now(),
       );
       await _client.client
           .from('students')

@@ -82,6 +82,7 @@ class StudentRepository {
     String batchId = '',
     double? monthlyFee,
     int? feeDueDay,
+    DateTime? joinedOn,
   }) {
     _requireLibrary(libraryId);
     _validateStudent(fullName, mobile, monthlyFee, feeDueDay);
@@ -93,6 +94,7 @@ class StudentRepository {
       batchId: batchId,
       monthlyFee: monthlyFee,
       feeDueDay: feeDueDay,
+      joinedOn: joinedOn,
     );
   }
 

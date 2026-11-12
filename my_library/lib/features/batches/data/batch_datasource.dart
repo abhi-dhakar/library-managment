@@ -20,9 +20,13 @@ class BatchDatasource {
           .from('batches')
           .select(_columns)
           .eq('library_id', libraryId)
-          .order('start_time');
+          .order('start_time') as List;
       return rows
-          .map((row) => BatchModel.fromMap(Map<String, dynamic>.from(row as Map)))
+          .map<BatchModel>(
+            (row) => BatchModel.fromMap(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
           .toList();
     } on Object catch (error) {
       throw mapSupabaseError(error);
