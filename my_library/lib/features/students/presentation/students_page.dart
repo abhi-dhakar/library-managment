@@ -30,28 +30,41 @@ class StudentsPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Students'),
-        // ── Search bar pinned inside the AppBar ──
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search by name or mobile',
-                prefixIcon: const Icon(Icons.search_rounded),
-                filled: true,
-                fillColor: theme.colorScheme.surfaceContainerHighest,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+        titleSpacing: 8,
+        title: Row(
+          children: [
+            const Text('Students'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 40,
+                child: TextField(
+                  textAlignVertical: TextAlignVertical.center,
+                  decoration: InputDecoration(
+                    hintText: 'Search',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    filled: true,
+                    fillColor: theme.colorScheme.surfaceContainerHighest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide.none,
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide.none,
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(999),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                    isDense: true,
+                  ),
+                  onChanged: notifier.setQuery,
                 ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                isDense: true,
               ),
-              onChanged: notifier.setQuery,
             ),
-          ),
+          ],
         ),
         actions: [
           IconButton(
@@ -86,19 +99,38 @@ class StudentsPage extends ConsumerWidget {
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       final isSelected = state.batchFilter == null;
-                      return ChoiceChip(
-                        label: const Text('All'),
-                        selected: isSelected,
-                        onSelected: (_) => notifier.setBatchFilter(null),
+                      return Center(
+                        child: SizedBox(
+                          height: 36,
+                          child: ChoiceChip(
+                            label: const Center(child: Text('All')),
+                            labelPadding: EdgeInsets.zero,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            visualDensity: VisualDensity.standard,
+                            shape: const StadiumBorder(),
+                            selected: isSelected,
+                            onSelected: (_) => notifier.setBatchFilter(null),
+                          ),
+                        ),
                       );
                     }
                     final batch = batches[index - 1];
                     final isSelected = state.batchFilter == batch.id;
-                    return ChoiceChip(
-                      label: Text(batch.name),
-                      selected: isSelected,
-                      onSelected: (_) =>
-                          notifier.setBatchFilter(isSelected ? null : batch.id),
+                    return Center(
+                      child: SizedBox(
+                        height: 36,
+                        child: ChoiceChip(
+                          label: Center(child: Text(batch.name)),
+                          labelPadding: EdgeInsets.zero,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          visualDensity: VisualDensity.standard,
+                          shape: const StadiumBorder(),
+                          selected: isSelected,
+                          onSelected: (_) => notifier.setBatchFilter(
+                            isSelected ? null : batch.id,
+                          ),
+                        ),
+                      ),
                     );
                   },
                 ),

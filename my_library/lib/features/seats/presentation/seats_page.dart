@@ -27,6 +27,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
   String? _batchFilter;
   SeatStatus? _statusFilter;
   String _query = '';
+  bool _searchOpen = false;
   _ViewMode _viewMode = _ViewMode.grid; // ← grid by default
 
   List<SeatModel> _apply(List<SeatModel> seats) {
@@ -71,29 +72,44 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Seats'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Search seats…',
-                prefixIcon: const Icon(Icons.search_rounded),
-                filled: true,
-                fillColor: cs.surfaceContainerHighest,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
+        title: _searchOpen
+            ? TextField(
+                autofocus: true,
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  hintText: 'Search seats',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  filled: true,
+                  fillColor: cs.surfaceContainerHighest,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: EdgeInsets.zero,
+                  isDense: true,
                 ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                isDense: true,
-              ),
-              onChanged: (v) => setState(() => _query = v),
-            ),
-          ),
-        ),
+                onChanged: (value) => setState(() => _query = value),
+              )
+            : const Text('Seats'),
         actions: [
+          IconButton(
+            tooltip: _searchOpen ? 'Close search' : 'Search seats',
+            icon: Icon(
+              _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+            ),
+            onPressed: () => setState(() {
+              _searchOpen = !_searchOpen;
+              if (!_searchOpen) _query = '';
+            }),
+          ),
           // ── View-mode toggle ──────────────────────────────────────
           IconButton(
             tooltip: _viewMode == _ViewMode.grid
@@ -139,30 +155,50 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
           children: [
             // ── Batch pills ──────────────────────────────────────────
             SizedBox(
-              height: 52,
+              height: 48,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 8,
+                  vertical: 0,
                 ),
                 itemCount: batches.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   if (index == 0) {
-                    return ChoiceChip(
-                      label: const Text('All batches'),
-                      selected: _batchFilter == null,
-                      onSelected: (_) => setState(() => _batchFilter = null),
+                    return Center(
+                      child: ChoiceChip(
+                        label: const Text('All batches'),
+                        labelPadding: EdgeInsets.zero,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
+                        visualDensity: VisualDensity.standard,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        shape: const StadiumBorder(),
+                        selected: _batchFilter == null,
+                        onSelected: (_) => setState(() => _batchFilter = null),
+                      ),
                     );
                   }
                   final batch = batches[index - 1];
                   final selected = _batchFilter == batch.id;
-                  return ChoiceChip(
-                    label: Text(batch.name),
-                    selected: selected,
-                    onSelected: (_) => setState(
-                      () => _batchFilter = selected ? null : batch.id,
+                  return Center(
+                    child: ChoiceChip(
+                      label: Text(batch.name),
+                      labelPadding: EdgeInsets.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      shape: const StadiumBorder(),
+                      selected: selected,
+                      onSelected: (_) => setState(
+                        () => _batchFilter = selected ? null : batch.id,
+                      ),
                     ),
                   );
                 },
@@ -174,7 +210,10 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
               height: 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 0,
+                ),
                 children: [
                   _StatusFilterChip(
                     label: 'All',
@@ -386,7 +425,7 @@ class _SeatsPageState extends ConsumerState<SeatsPage> {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
       itemCount: seats.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final seat = seats[index];
         return _SeatCard(
@@ -468,19 +507,6 @@ class _SeatGridTile extends StatelessWidget {
               ),
             ),
 
-            // ── Status dot (top-right) ──
-            Positioned(
-              top: 6,
-              right: 6,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -510,6 +536,11 @@ class _StatusFilterChip extends StatelessWidget {
     return FilterChip(
       avatar: Icon(icon, size: 16, color: selected ? Colors.white : color),
       label: Text(label),
+      labelPadding: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      shape: const StadiumBorder(),
       selected: selected,
       onSelected: (_) => onTap(),
       selectedColor: color,
